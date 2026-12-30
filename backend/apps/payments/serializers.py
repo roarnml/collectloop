@@ -24,6 +24,12 @@ class PublicPaymentRequestSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    suggested_installment_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        read_only=True,
+    )
+
     class Meta:
         model = PaymentRequest
         fields = [
@@ -34,6 +40,8 @@ class PublicPaymentRequestSerializer(serializers.ModelSerializer):
             "total_amount",
             "currency",
             "due_date",
+            "installment_plan",
+            "suggested_installment_amount",
             "status",
             "amount_paid",
             "outstanding_amount",

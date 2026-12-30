@@ -159,7 +159,12 @@ function StatusView() {
             Simulate declined payment
           </Button>
         </div>
-        <div className="text-center">{backLink}</div>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+            Print receipt
+          </Button>
+          {backLink}
+        </div>
       </Card>
     );
   }
@@ -263,7 +268,12 @@ function StatusView() {
             <div className="flex justify-between py-2.5"><dt className="text-muted">Verified</dt><dd>{formatDateTime(data.verified_at)}</dd></div>
           )}
         </dl>
-        <div className="text-center">{backLink}</div>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+            Print receipt
+          </Button>
+          {backLink}
+        </div>
       </Card>
     );
   }

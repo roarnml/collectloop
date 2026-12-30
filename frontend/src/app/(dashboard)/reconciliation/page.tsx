@@ -80,6 +80,51 @@ function downloadCsv(rows: PaymentRequest[]) {
   URL.revokeObjectURL(url);
 }
 
+function downloadTransactionLedgerCsv(rows: PaymentRequest[]) {
+  const header = [
+    "Request Reference",
+    "Customer",
+    "Provider",
+    "Channel",
+    "Provider Reference",
+    "Status",
+    "Currency",
+    "Amount",
+    "Fees",
+    "Verified At",
+    "Notes",
+  ];
+  const lines: string[] = [];
+  for (const r of rows) {
+    for (const t of r.transactions ?? []) {
+      lines.push(
+        [
+          r.reference,
+          r.customer.name,
+          t.provider,
+          t.channel,
+          t.provider_reference ?? t.id,
+          t.status,
+          t.amount.assetCode,
+          toDecimalString(t.amount),
+          t.fees ? toDecimalString(t.fees) : "",
+          t.verified_at ?? t.created_at,
+          t.notes,
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+  }
+  const blob = new Blob([[header.map(csvCell).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `paytrain-transactions-${todayDate()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function Kpi({ label, value, note, tone }: { label: string; value: Money; note?: string; tone?: "ok" | "bad" }) {
   return (
     <Card className="p-5">
@@ -141,9 +186,18 @@ export default function ReconciliationPage() {
         title="Reconciliation"
         subtitle="What you've requested against what's been verified as received."
         actions={
-          <Button variant="secondary" onClick={() => data && downloadCsv(data.all)} disabled={!data || data.all.length === 0}>
-            Download CSV
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => data && downloadCsv(data.all)} disabled={!data || data.all.length === 0}>
+              Export requests CSV
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => data && downloadTransactionLedgerCsv(data.all)}
+              disabled={!data || !data.all.some((r) => (r.transactions?.length ?? 0) > 0)}
+            >
+              Export transactions CSV
+            </Button>
+          </div>
         }
       />
 
@@ -190,8 +244,8 @@ export default function ReconciliationPage() {
                   <PaidProgress paid={data.t.received} total={data.t.requested} />
                 </div>
                 <p className="mt-3 text-xs text-muted">
-                  Only payments the wallet provider confirmed count as received. Pending or failed payments never reduce
-                  what is owed.
+                  Only payments verified by Paystack, recorded manually, or confirmed in the demo sandbox count as
+                  received. Pending or failed attempts never reduce what is owed.
                   {data.t.otherCurrencies > 0 &&
                     ` ${data.t.otherCurrencies} request(s) in other currencies aren't included in these totals.`}
                 </p>
@@ -260,8 +314,8 @@ export default function ReconciliationPage() {
           </Card>
 
           <p className="text-xs text-muted">
-            Totals come from each request&apos;s verified amount paid. Matching individual payments to requests will show
-            here once the API lists transactions.
+            Totals come from each request&apos;s verified payments. Click any request to view individual transactions or
+            print a receipt.
           </p>
         </div>
       )}

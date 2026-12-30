@@ -6,11 +6,13 @@ import type {
   CreatePaymentRequestInput,
   Customer,
   DashboardSummary,
+  InstallmentPlan,
   Money,
   PaymentRequest,
   PaymentRequestStatus,
   PaymentStatus,
   PaymentStatusResponse,
+  PaymentTransactionSummary,
   PublicPaymentRequest,
   RecordManualPaymentInput,
   StartPaymentInput,
@@ -73,6 +75,22 @@ interface ApiCustomer {
 type ApiRequestStatus = "pending" | "partially_paid" | "paid" | "expired" | "cancelled";
 type ApiTxnStatus = "pending" | "succeeded" | "failed" | "cancelled";
 
+interface ApiTransactionSummary {
+  idempotency_key: string;
+  provider: string;
+  provider_reference: string | null;
+  amount: Decimal;
+  currency: string;
+  status: ApiTxnStatus;
+  provider_status: string;
+  failure_reason: string;
+  channel: string;
+  notes: string;
+  fees_minor: number | null;
+  created_at: string;
+  verified_at: string | null;
+}
+
 interface ApiPaymentRequest {
   id: number;
   public_id: string;
@@ -83,9 +101,12 @@ interface ApiPaymentRequest {
   total_amount: Decimal;
   currency: string;
   due_date: string | null;
+  installment_plan?: InstallmentPlan;
+  suggested_installment_amount?: Decimal;
   status: ApiRequestStatus;
   amount_paid: Decimal;
   outstanding_amount: Decimal;
+  transactions?: ApiTransactionSummary[];
   created_at: string;
 }
 
@@ -97,6 +118,8 @@ interface ApiPublicPaymentRequest {
   total_amount: Decimal;
   currency: string;
   due_date: string | null;
+  installment_plan?: InstallmentPlan;
+  suggested_installment_amount?: Decimal;
   status: ApiRequestStatus;
   amount_paid: Decimal;
   outstanding_amount: Decimal;
@@ -175,8 +198,26 @@ function mapCustomer(c: ApiCustomer): Customer {
   return { id: String(c.id), name: c.full_name, email: c.email || null, phone: c.phone || null };
 }
 
+function mapTransaction(t: ApiTransactionSummary): PaymentTransactionSummary {
+  return {
+    id: t.idempotency_key,
+    provider: t.provider,
+    provider_reference: t.provider_reference,
+    amount: toMoney(t.amount, t.currency),
+    status: t.status,
+    provider_status: t.provider_status || "",
+    failure_reason: t.failure_reason || "",
+    channel: t.channel || "",
+    notes: t.notes || "",
+    fees: typeof t.fees_minor === "number" ? { value: String(t.fees_minor), assetCode: t.currency, assetScale: API_SCALE } : null,
+    created_at: t.created_at,
+    verified_at: t.verified_at,
+  };
+}
+
 function mapRequest(r: ApiPaymentRequest, customers: Map<string, Customer>, businesses: Map<string, Business>): PaymentRequest {
   const customer = customers.get(String(r.customer));
+  const outstanding = toMoney(r.outstanding_amount, r.currency);
   return {
     id: String(r.id),
     public_uuid: r.public_id,
@@ -186,14 +227,20 @@ function mapRequest(r: ApiPaymentRequest, customers: Map<string, Customer>, busi
     description: r.description,
     amount: toMoney(r.total_amount, r.currency),
     amount_paid: toMoney(r.amount_paid, r.currency),
-    outstanding_amount: toMoney(r.outstanding_amount, r.currency),
+    outstanding_amount: outstanding,
+    installment_plan: r.installment_plan ?? "one_off",
+    suggested_installment_amount: r.suggested_installment_amount
+      ? toMoney(r.suggested_installment_amount, r.currency)
+      : outstanding,
     due_date: r.due_date,
     status: requestStatus(r.status, r.due_date),
+    transactions: r.transactions?.map(mapTransaction),
     created_at: r.created_at,
   };
 }
 
 function mapPublicRequest(r: ApiPublicPaymentRequest): PublicPaymentRequest {
+  const outstanding = toMoney(r.outstanding_amount, r.currency);
   return {
     public_uuid: r.public_id,
     reference: r.reference,
@@ -201,7 +248,11 @@ function mapPublicRequest(r: ApiPublicPaymentRequest): PublicPaymentRequest {
     description: r.description,
     amount: toMoney(r.total_amount, r.currency),
     amount_paid: toMoney(r.amount_paid, r.currency),
-    outstanding_amount: toMoney(r.outstanding_amount, r.currency),
+    outstanding_amount: outstanding,
+    installment_plan: r.installment_plan ?? "one_off",
+    suggested_installment_amount: r.suggested_installment_amount
+      ? toMoney(r.suggested_installment_amount, r.currency)
+      : outstanding,
     due_date: r.due_date,
     status: requestStatus(r.status, r.due_date),
   };
@@ -455,6 +506,7 @@ export const liveApi: PayTrainApi = {
           total_amount: toApiDecimal(input.amount),
           currency: input.amount.assetCode,
           due_date: input.due_date,
+          ...(input.installment_plan ? { installment_plan: input.installment_plan } : {}),
         }),
       });
       return mapRequest(row, l.customers, l.businesses);

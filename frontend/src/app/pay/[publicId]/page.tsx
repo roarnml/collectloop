@@ -31,7 +31,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Checkout({ request: r }: { request: PublicPaymentRequest }) {
   const router = useRouter();
-  const [amountInput, setAmountInput] = useState(() => toDecimalString(r.outstanding_amount));
+  const hasInstallmentSuggestion =
+    r.installment_plan !== "one_off" &&
+    toMinor(r.suggested_installment_amount) > 0n &&
+    toMinor(r.suggested_installment_amount) < toMinor(r.outstanding_amount);
+  const [amountInput, setAmountInput] = useState(() =>
+    toDecimalString(hasInstallmentSuggestion ? r.suggested_installment_amount : r.outstanding_amount),
+  );
   // One key per checkout attempt: a double click or retry after a network error
   // reuses it, so the backend can't create two payments. A new amount = a new attempt.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -131,6 +137,30 @@ function Checkout({ request: r }: { request: PublicPaymentRequest }) {
               error={amountError ?? undefined}
               hint="You can pay part now, such as a deposit, and the rest later."
             >
+              {hasInstallmentSuggestion && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmountInput(toDecimalString(r.suggested_installment_amount));
+                      setIdempotencyKey(crypto.randomUUID());
+                    }}
+                    className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-brand"
+                  >
+                    Suggested installment (<Amount value={r.suggested_installment_amount} />)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmountInput(toDecimalString(r.outstanding_amount));
+                      setIdempotencyKey(crypto.randomUUID());
+                    }}
+                    className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-brand"
+                  >
+                    Pay full balance (<Amount value={r.outstanding_amount} />)
+                  </button>
+                </div>
+              )}
               <input
                 id="pay-amount"
                 inputMode="decimal"

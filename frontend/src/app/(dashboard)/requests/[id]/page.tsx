@@ -18,10 +18,10 @@ import {
   inputClass,
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { formatDate } from "@/lib/format/date";
+import { formatDate, formatDateTime } from "@/lib/format/date";
 import { parseAmount, toDecimalString, toMinor } from "@/lib/format/money";
 import { useQuery } from "@/lib/hooks/useQuery";
-import type { Money } from "@/lib/types";
+import type { Money, PaymentTransactionSummary } from "@/lib/types";
 
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -254,14 +254,73 @@ function RequestDetail() {
       <Card className="mt-4">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="font-semibold text-ink">Payments</h2>
-          <Button variant="ghost" className="px-2 py-1" onClick={req.reload}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            {r.transactions && r.transactions.some((t) => t.status === "succeeded") && (
+              <Button variant="secondary" className="px-3 py-1 text-xs print:hidden" onClick={() => window.print()}>
+                Print statement / receipt
+              </Button>
+            )}
+            <Button variant="ghost" className="px-2 py-1 print:hidden" onClick={req.reload}>
+              Refresh
+            </Button>
+          </div>
         </div>
-        <EmptyState
-          title="Payment history coming soon"
-          body="The API doesn't list individual payments yet. The totals above already include every verified payment."
-        />
+        {!r.transactions || r.transactions.length === 0 ? (
+          <EmptyState
+            title="No payment attempts yet"
+            body="Payments will appear here as soon as the customer starts checkout or you record a manual payment."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase text-muted">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Date</th>
+                  <th className="px-5 py-3 font-medium">Method / Provider</th>
+                  <th className="px-5 py-3 font-medium">Reference</th>
+                  <th className="px-5 py-3 font-medium">Status</th>
+                  <th className="px-5 py-3 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {r.transactions.map((t: PaymentTransactionSummary) => (
+                  <tr key={t.id}>
+                    <td className="whitespace-nowrap px-5 py-3 text-muted">
+                      {formatDateTime(t.verified_at || t.created_at)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="capitalize text-ink">{t.provider}</span>
+                      {t.channel && <span className="ml-1.5 text-xs text-muted">({t.channel.replace("_", " ")})</span>}
+                      {t.notes && <p className="text-xs text-muted">{t.notes}</p>}
+                      {t.failure_reason && t.status === "failed" && (
+                        <p className="text-xs text-bad">{t.failure_reason}</p>
+                      )}
+                    </td>
+                    <td className="px-5 py-3 font-mono text-xs text-muted">
+                      {t.provider_reference || t.id.slice(0, 8)}
+                    </td>
+                    <td className="px-5 py-3 capitalize">
+                      <span
+                        className={
+                          t.status === "succeeded"
+                            ? "font-medium text-ok"
+                            : t.status === "failed"
+                              ? "font-medium text-bad"
+                              : "text-muted"
+                        }
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums">
+                      <Amount value={t.amount} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </>
   );

@@ -17,6 +17,7 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import { todayDate } from "@/lib/format/date";
 import { parseAmount } from "@/lib/format/money";
 import { useQuery } from "@/lib/hooks/useQuery";
+import type { InstallmentPlan } from "@/lib/types";
 
 import { DEFAULT_ASSET as ASSET } from "@/lib/config";
 const NEW = "__new__";
@@ -31,6 +32,7 @@ function NewRequestForm({ initialCustomer }: { initialCustomer: string }) {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [installmentPlan, setInstallmentPlan] = useState<InstallmentPlan>("one_off");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -64,6 +66,7 @@ function NewRequestForm({ initialCustomer }: { initialCustomer: string }) {
         description,
         amount: { value: minor.toString(), ...ASSET },
         due_date: dueDate || null,
+        installment_plan: installmentPlan,
       });
       // Next.js keeps this page alive in the background and restores its state
       // on a later visit, so clear it for the next request.
@@ -178,6 +181,25 @@ function NewRequestForm({ initialCustomer }: { initialCustomer: string }) {
                 <input id="due" type="date" min={todayDate()} value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
               </Field>
             </div>
+
+            <Field
+              label="Payment schedule"
+              htmlFor="installment-plan"
+              hint="Customers can still pay any partial amount, and PayTrain will suggest the installment amount."
+            >
+              <select
+                id="installment-plan"
+                value={installmentPlan}
+                onChange={(e) => setInstallmentPlan(e.target.value as InstallmentPlan)}
+                className={inputClass}
+              >
+                <option value="one_off">One-off payment (full balance)</option>
+                <option value="deposit_balance">50% Deposit + 50% Balance</option>
+                <option value="3_months">3-month installment plan</option>
+                <option value="6_months">6-month installment plan</option>
+                <option value="12_months">12-month installment plan</option>
+              </select>
+            </Field>
 
 
             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">

@@ -88,6 +88,28 @@ export interface Customer extends CustomerRef {
   phone: string | null;
 }
 
+export type InstallmentPlan =
+  | "one_off"
+  | "deposit_balance"
+  | "3_months"
+  | "6_months"
+  | "12_months";
+
+export interface PaymentTransactionSummary {
+  id: string;
+  provider: "paystack" | "manual" | "demo" | string;
+  provider_reference: string | null;
+  amount: Money;
+  status: "pending" | "succeeded" | "failed" | "cancelled";
+  provider_status: string;
+  failure_reason: string;
+  channel: string;
+  notes: string;
+  fees: Money | null;
+  created_at: string;
+  verified_at: string | null;
+}
+
 /** Owner-scoped payment request, as seen on the business dashboard. */
 export interface PaymentRequest {
   id: string;
@@ -99,9 +121,12 @@ export interface PaymentRequest {
   amount: Money;
   amount_paid: Money;
   outstanding_amount: Money;
+  installment_plan: InstallmentPlan;
+  suggested_installment_amount: Money;
   /** Local calendar date, "YYYY-MM-DD". */
   due_date: string | null;
   status: PaymentRequestStatus;
+  transactions?: PaymentTransactionSummary[];
   created_at: string;
 }
 
@@ -114,6 +139,8 @@ export interface PublicPaymentRequest {
   amount: Money;
   amount_paid: Money;
   outstanding_amount: Money;
+  installment_plan: InstallmentPlan;
+  suggested_installment_amount: Money;
   /** Local calendar date, "YYYY-MM-DD". */
   due_date: string | null;
   status: PaymentRequestStatus;
@@ -133,6 +160,7 @@ export interface CreatePaymentRequestInput {
   amount: Money;
   /** Local calendar date, "YYYY-MM-DD". */
   due_date: string | null;
+  installment_plan?: InstallmentPlan;
 }
 
 export interface StartPaymentInput {

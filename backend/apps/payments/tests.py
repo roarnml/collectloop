@@ -263,3 +263,27 @@ class PaymentAttemptReservationTests(TestCase):
         self.assertEqual(txn.status, PaymentTransaction.Status.SUCCEEDED)
         self.request.refresh_from_db()
         self.assertEqual(self.request.amount_paid, Decimal("500.00"))
+
+    def test_installment_plan_and_payment_history_in_request_detail(self):
+        plan_req = PaymentRequest.objects.create(
+            business=self.business,
+            customer=self.customer,
+            description="Website build (3 months)",
+            total_amount=Decimal("900.00"),
+            currency="NGN",
+            installment_plan=PaymentRequest.InstallmentPlan.THREE_MONTHS,
+        )
+        self.assertEqual(plan_req.suggested_installment_amount, Decimal("300.00"))
+
+        self.client.force_authenticate(user=self.owner)
+        self.client.post(
+            f"/api/v1/payment-requests/{plan_req.id}/record-payment/",
+            {"amount": "300.00", "channel": "bank_transfer", "reference": "INST-1"},
+            format="json",
+        )
+        detail = self.client.get(f"/api/v1/payment-requests/{plan_req.id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["installment_plan"], "3_months")
+        self.assertEqual(detail.data["suggested_installment_amount"], "300.00")
+        self.assertEqual(len(detail.data["transactions"]), 1)
+        self.assertEqual(detail.data["transactions"][0]["provider_reference"], "INST-1")

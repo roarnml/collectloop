@@ -22,6 +22,13 @@ class PaymentRequest(models.Model):
         EXPIRED = "expired", "Expired"
         CANCELLED = "cancelled", "Cancelled"
 
+    class InstallmentPlan(models.TextChoices):
+        ONE_OFF = "one_off", "One-off payment"
+        DEPOSIT_BALANCE = "deposit_balance", "50% Deposit + 50% Balance"
+        THREE_MONTHS = "3_months", "3-month plan"
+        SIX_MONTHS = "6_months", "6-month plan"
+        TWELVE_MONTHS = "12_months", "12-month plan"
+
     public_id = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
@@ -61,6 +68,12 @@ class PaymentRequest(models.Model):
     due_date = models.DateField(
         null=True,
         blank=True,
+    )
+
+    installment_plan = models.CharField(
+        max_length=24,
+        choices=InstallmentPlan.choices,
+        default=InstallmentPlan.ONE_OFF,
     )
 
     status = models.CharField(
@@ -131,6 +144,30 @@ class PaymentRequest(models.Model):
         outstanding = self.total_amount - self.amount_paid
 
         return max(outstanding, Decimal("0.00"))
+
+    @property
+    def suggested_installment_amount(self):
+        """
+        Suggested next payment amount based on the configured installment plan,
+        capped at the remaining outstanding balance.
+        """
+        outstanding = self.outstanding_amount
+        if outstanding <= Decimal("0.00"):
+            return Decimal("0.00")
+
+        divisors = {
+            self.InstallmentPlan.ONE_OFF: 1,
+            self.InstallmentPlan.DEPOSIT_BALANCE: 2,
+            self.InstallmentPlan.THREE_MONTHS: 3,
+            self.InstallmentPlan.SIX_MONTHS: 6,
+            self.InstallmentPlan.TWELVE_MONTHS: 12,
+        }
+        parts = divisors.get(self.installment_plan, 1)
+        if parts <= 1:
+            return outstanding
+
+        installment = (self.total_amount / Decimal(parts)).quantize(Decimal("0.01"))
+        return min(max(installment, Decimal("0.01")), outstanding)
 
     def refresh_status(self):
         """

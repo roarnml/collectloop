@@ -3,7 +3,46 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.payments.models import PaymentTransaction
 from .models import PaymentRequest
+
+
+class PaymentTransactionSummarySerializer(serializers.ModelSerializer):
+    channel = serializers.SerializerMethodField()
+    notes = serializers.SerializerMethodField()
+    fees_minor = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PaymentTransaction
+        fields = [
+            "idempotency_key",
+            "provider",
+            "provider_reference",
+            "amount",
+            "currency",
+            "status",
+            "provider_status",
+            "failure_reason",
+            "channel",
+            "notes",
+            "fees_minor",
+            "created_at",
+            "verified_at",
+        ]
+        read_only_fields = fields
+
+    def get_channel(self, obj):
+        payload = obj.raw_payload or {}
+        return payload.get("channel") or ""
+
+    def get_notes(self, obj):
+        payload = obj.raw_payload or {}
+        return payload.get("notes") or ""
+
+    def get_fees_minor(self, obj):
+        payload = obj.raw_payload or {}
+        fees = payload.get("fees")
+        return int(fees) if isinstance(fees, (int, float)) else None
 
 
 class PaymentRequestSerializer(serializers.ModelSerializer):
@@ -16,6 +55,17 @@ class PaymentRequestSerializer(serializers.ModelSerializer):
     outstanding_amount = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
+        read_only=True,
+    )
+
+    suggested_installment_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    transactions = PaymentTransactionSummarySerializer(
+        many=True,
         read_only=True,
     )
 
@@ -32,9 +82,12 @@ class PaymentRequestSerializer(serializers.ModelSerializer):
             "total_amount",
             "currency",
             "due_date",
+            "installment_plan",
+            "suggested_installment_amount",
             "status",
             "amount_paid",
             "outstanding_amount",
+            "transactions",
             "created_at",
         ]
 
@@ -42,9 +95,11 @@ class PaymentRequestSerializer(serializers.ModelSerializer):
             "id",
             "public_id",
             "reference",
+            "suggested_installment_amount",
             "status",
             "amount_paid",
             "outstanding_amount",
+            "transactions",
             "created_at",
         ]
 
