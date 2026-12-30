@@ -2,6 +2,9 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    BusinessBillingUpgradeView,
+    BusinessBillingVerifyView,
+    BusinessBillingView,
     BusinessIntegrationsRotateView,
     BusinessIntegrationsView,
     BusinessMemberDetailView,
@@ -44,6 +47,21 @@ urlpatterns = [
         "<int:business_id>/integrations/rotate/",
         BusinessIntegrationsRotateView.as_view(),
         name="business-integrations-rotate",
+    ),
+    path(
+        "<int:business_id>/billing/",
+        BusinessBillingView.as_view(),
+        name="business-billing",
+    ),
+    path(
+        "<int:business_id>/billing/upgrade/",
+        BusinessBillingUpgradeView.as_view(),
+        name="business-billing-upgrade",
+    ),
+    path(
+        "<int:business_id>/billing/verify/",
+        BusinessBillingVerifyView.as_view(),
+        name="business-billing-verify",
     ),
     *router.urls,
 ]

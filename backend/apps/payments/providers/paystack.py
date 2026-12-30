@@ -58,6 +58,9 @@ class PaystackProvider(BasePaymentProvider):
 
         reference = payment.provider_reference or f"PT-{payment.idempotency_key}"
         amount_minor = int((payment.amount * Decimal("100")).quantize(Decimal("1")))
+        business = payment_request.business
+        fee_bps = getattr(business, "platform_fee_bps", 150)
+        platform_fee_minor = int((Decimal(amount_minor) * Decimal(fee_bps) / Decimal("10000")).quantize(Decimal("1")))
 
         email = (customer.email or "").strip() if customer else ""
         if not email:
@@ -72,9 +75,17 @@ class PaystackProvider(BasePaymentProvider):
                 "payment_request_id": str(payment_request.public_id),
                 "payment_request_reference": payment_request.reference,
                 "transaction_key": str(payment.idempotency_key),
-                "business_name": payment_request.business.name,
+                "business_name": business.name,
+                "platform_fee_minor": platform_fee_minor,
+                "plan": getattr(business, "plan", "starter"),
             },
         }
+
+        subaccount = (getattr(business, "paystack_subaccount_code", "") or "").strip()
+        if subaccount:
+            payload["subaccount"] = subaccount
+            if platform_fee_minor > 0:
+                payload["transaction_charge"] = platform_fee_minor
 
         effective_callback = (
             callback_url

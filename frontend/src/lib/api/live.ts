@@ -1,6 +1,7 @@
 import type {
   AuthTokens,
   Business,
+  BusinessBilling,
   BusinessIntegrations,
   BusinessMember,
   BusinessRole,
@@ -536,6 +537,30 @@ export const liveApi: PayTrainApi = {
     request<BusinessIntegrations>(`/businesses/${encodeURIComponent(businessId)}/integrations/rotate/`, {
       method: "POST",
       body: JSON.stringify({ target }),
+    }),
+
+  getBusinessBilling: async (businessId) =>
+    request<BusinessBilling>(`/businesses/${encodeURIComponent(businessId)}/billing/`),
+
+  updateBusinessPayout: async (businessId, input) =>
+    request<BusinessBilling>(`/businesses/${encodeURIComponent(businessId)}/billing/`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+
+  upgradeBusinessPlan: async (businessId, plan, callbackUrl) =>
+    request<{ mode: string; plan?: string; authorization_url?: string; reference?: string }>(
+      `/businesses/${encodeURIComponent(businessId)}/billing/upgrade/`,
+      {
+        method: "POST",
+        body: JSON.stringify({ plan, ...(callbackUrl ? { callback_url: callbackUrl } : {}) }),
+      },
+    ),
+
+  verifyBusinessPlanUpgrade: async (businessId, reference) =>
+    request<{ plan: string }>(`/businesses/${encodeURIComponent(businessId)}/billing/verify/`, {
+      method: "POST",
+      body: JSON.stringify({ reference }),
     }),
 
   listPlatformBusinesses: async () =>

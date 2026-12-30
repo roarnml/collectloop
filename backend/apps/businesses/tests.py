@@ -54,6 +54,9 @@ class BusinessRoleManagementTests(TestCase):
         self.client = APIClient()
 
     def test_owner_can_invite_and_enforce_accountant_vs_collector_roles(self):
+        self.business.plan = Business.Plan.GROWTH
+        self.business.save(update_fields=["plan"])
+
         self.client.force_authenticate(user=self.owner)
         res = self.client.post(
             f"/api/v1/businesses/{self.business.id}/members/",
@@ -151,3 +154,44 @@ class BusinessRoleManagementTests(TestCase):
         )
         self.assertEqual(rot.status_code, 200)
         self.assertNotEqual(rot.data["integration_key"], old_key)
+
+    def test_starter_seat_limit_and_billing_upgrade_and_payout_settings(self):
+        self.client.force_authenticate(user=self.owner)
+        # Starter allows 1 member (the owner). Inviting another should return 403.
+        blocked = self.client.post(
+            f"/api/v1/businesses/{self.business.id}/members/",
+            {"email": "extra@studio.test", "role": "manager"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+
+        # Upgrade via Demo Sandbox (no Paystack key in test env) to Scale.
+        up = self.client.post(
+            f"/api/v1/businesses/{self.business.id}/billing/upgrade/",
+            {"plan": "scale"},
+            format="json",
+        )
+        self.assertEqual(up.status_code, 200)
+        self.assertEqual(up.data["plan"], "scale")
+
+        # Now inviting succeeds and platform fee is 50 bps (0.5%).
+        allowed = self.client.post(
+            f"/api/v1/businesses/{self.business.id}/members/",
+            {"email": "extra@studio.test", "role": "manager"},
+            format="json",
+        )
+        self.assertEqual(allowed.status_code, 201)
+
+        payout = self.client.patch(
+            f"/api/v1/businesses/{self.business.id}/billing/",
+            {
+                "paystack_subaccount_code": "ACCT_test123",
+                "settlement_bank_name": "GTBank",
+                "settlement_account_number": "0123456789",
+                "settlement_account_name": "Studio One Ltd",
+            },
+            format="json",
+        )
+        self.assertEqual(payout.status_code, 200)
+        self.assertEqual(payout.data["paystack_subaccount_code"], "ACCT_test123")
+        self.assertEqual(payout.data["platform_fee_bps"], 50)

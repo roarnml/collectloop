@@ -1,5 +1,6 @@
 import type {
   Business,
+  BusinessBilling,
   BusinessIntegrations,
   BusinessMember,
   BusinessRole,
@@ -51,6 +52,22 @@ export interface PayTrainApi {
     businessId: string,
     target: "all" | "integration_key" | "webhook_secret",
   ): Promise<BusinessIntegrations>;
+  getBusinessBilling(businessId: string): Promise<BusinessBilling>;
+  updateBusinessPayout(
+    businessId: string,
+    input: {
+      paystack_subaccount_code?: string;
+      settlement_bank_name?: string;
+      settlement_account_number?: string;
+      settlement_account_name?: string;
+    },
+  ): Promise<BusinessBilling>;
+  upgradeBusinessPlan(
+    businessId: string,
+    plan: "starter" | "growth" | "scale",
+    callbackUrl?: string,
+  ): Promise<{ mode: string; plan?: string; authorization_url?: string; reference?: string }>;
+  verifyBusinessPlanUpgrade(businessId: string, reference: string): Promise<{ plan: string }>;
 
   // Platform admin (PayTrain owners)
   listPlatformBusinesses(): Promise<PlatformBusinessSummary[]>;

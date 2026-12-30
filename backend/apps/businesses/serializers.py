@@ -20,6 +20,8 @@ class BusinessSerializer(serializers.ModelSerializer):
             "phone",
             "address",
             "is_active",
+            "plan",
+            "platform_fee_bps",
             "my_role",
             "created_at",
         ]
@@ -27,6 +29,8 @@ class BusinessSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "is_active",
+            "plan",
+            "platform_fee_bps",
             "my_role",
             "created_at",
         ]
@@ -88,6 +92,7 @@ class PlatformBusinessSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "owner_email",
+            "plan",
             "is_active",
             "request_count",
             "collected_total",
@@ -98,6 +103,25 @@ class PlatformBusinessSerializer(serializers.ModelSerializer):
     def get_collected_total(self, obj):
         total = getattr(obj, "collected_total_annotated", None)
         return str((total or Decimal("0.00")).quantize(Decimal("0.01")))
+
+
+class BusinessBillingSerializer(serializers.ModelSerializer):
+    platform_fee_bps = serializers.IntegerField(read_only=True)
+    max_team_members = serializers.IntegerField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = Business
+        fields = [
+            "plan",
+            "plan_expires_at",
+            "platform_fee_bps",
+            "max_team_members",
+            "paystack_subaccount_code",
+            "settlement_bank_name",
+            "settlement_account_number",
+            "settlement_account_name",
+        ]
+        read_only_fields = ["plan", "plan_expires_at", "platform_fee_bps", "max_team_members"]
 
 
 class BusinessIntegrationsSerializer(serializers.ModelSerializer):

@@ -62,6 +62,30 @@ export interface RegisterInput extends LoginInput {
   full_name: string;
 }
 
+export type BusinessPlan = "starter" | "growth" | "scale";
+
+export interface BusinessPlanOption {
+  id: BusinessPlan;
+  name: string;
+  price_ngn: number;
+  fee_bps: number;
+  max_members: number | null;
+  api_sync: boolean;
+}
+
+export interface BusinessBilling {
+  plan: BusinessPlan;
+  plan_expires_at: string | null;
+  platform_fee_bps: number;
+  max_team_members: number | null;
+  active_members: number;
+  paystack_subaccount_code: string;
+  settlement_bank_name: string;
+  settlement_account_number: string;
+  settlement_account_name: string;
+  plans: BusinessPlanOption[];
+}
+
 export interface Business {
   id: string;
   name: string;
@@ -70,6 +94,8 @@ export interface Business {
   phone: string | null;
   address: string | null;
   is_active?: boolean;
+  plan?: BusinessPlan;
+  platform_fee_bps?: number;
   my_role?: BusinessRole | null;
 }
 

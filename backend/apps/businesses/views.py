@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 import secrets
 
@@ -5,6 +6,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+import requests
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -21,6 +24,7 @@ from .permissions import (
 )
 from .serializers import (
     AddBusinessMemberSerializer,
+    BusinessBillingSerializer,
     BusinessIntegrationsSerializer,
     BusinessMemberSerializer,
     BusinessSerializer,
@@ -82,6 +86,23 @@ class BusinessMemberListCreateView(APIView):
         email = serializer.validated_data["email"]
         role = serializer.validated_data["role"]
         full_name = (serializer.validated_data.get("full_name") or "").strip()
+
+        max_members = business.max_team_members
+        existing_member = BusinessMembership.objects.filter(business=business, user__email=email).first()
+        if max_members is not None and existing_member is None:
+            current_count = BusinessMembership.objects.filter(business=business, is_active=True).count()
+            if current_count == 0:
+                current_count = 1  # owner
+            if current_count >= max_members:
+                return Response(
+                    {
+                        "detail": (
+                            f"Your {business.get_plan_display()} plan allows up to {max_members} team member(s). "
+                            "Upgrade your plan in Plans & payouts to add more teammates."
+                        )
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         user = User.objects.filter(email=email).first()
         created_user = False
@@ -237,3 +258,187 @@ class BusinessIntegrationsRotateView(APIView):
             return Response({"detail": "Invalid rotation target."}, status=status.HTTP_400_BAD_REQUEST)
         _ensure_integration_keys(business, force_rotate=target)
         return Response(BusinessIntegrationsSerializer(business).data)
+
+
+class BusinessBillingView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, business_id):
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can view billing and payouts."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        active_members = BusinessMembership.objects.filter(business=business, is_active=True).count() or 1
+        data = BusinessBillingSerializer(business).data
+        data["active_members"] = active_members
+        data["plans"] = [
+            {
+                "id": Business.Plan.STARTER,
+                "name": "Starter",
+                "price_ngn": 0,
+                "fee_bps": 150,
+                "max_members": 1,
+                "api_sync": False,
+            },
+            {
+                "id": Business.Plan.GROWTH,
+                "name": "Growth",
+                "price_ngn": 15000,
+                "fee_bps": 75,
+                "max_members": 10,
+                "api_sync": False,
+            },
+            {
+                "id": Business.Plan.SCALE,
+                "name": "Scale & API",
+                "price_ngn": 45000,
+                "fee_bps": 50,
+                "max_members": None,
+                "api_sync": True,
+            },
+        ]
+        return Response(data)
+
+    def patch(self, request, business_id):
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can update payout settings."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = BusinessBillingSerializer(business, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class BusinessBillingUpgradeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, business_id):
+        from apps.payments.providers.paystack import PAYSTACK_BASE_URL, get_paystack_secret_key
+
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can upgrade workspace plans."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        target_plan = request.data.get("plan")
+        if target_plan not in (Business.Plan.STARTER, Business.Plan.GROWTH, Business.Plan.SCALE):
+            return Response({"detail": "Invalid plan selected."}, status=status.HTTP_400_BAD_REQUEST)
+
+        price_ngn = Business.PLAN_CONFIG[target_plan]["price_ngn"]
+        if price_ngn == 0:
+            business.plan = Business.Plan.STARTER
+            business.plan_expires_at = None
+            business.save(update_fields=["plan", "plan_expires_at", "updated_at"])
+            return Response({"mode": "instant", "plan": business.plan})
+
+        secret = get_paystack_secret_key()
+        if not secret:
+            # Demo Sandbox mode: activate immediately so prospects/testers can verify plan upgrades.
+            business.plan = target_plan
+            business.plan_expires_at = timezone.now() + timedelta(days=30)
+            business.save(update_fields=["plan", "plan_expires_at", "updated_at"])
+            return Response(
+                {
+                    "mode": "demo",
+                    "plan": business.plan,
+                    "plan_expires_at": business.plan_expires_at,
+                }
+            )
+
+        callback_url = (request.data.get("callback_url") or "").strip()
+        reference = f"PT-PLAN-{business.id}-{target_plan}-{secrets.token_hex(4).upper()}"
+        payload = {
+            "email": business.email or request.user.email,
+            "amount": price_ngn * 100,
+            "currency": "NGN",
+            "reference": reference,
+            "metadata": {
+                "business_id": business.id,
+                "target_plan": target_plan,
+                "billing_type": "paytrain_subscription",
+            },
+        }
+        if callback_url:
+            payload["callback_url"] = callback_url
+
+        try:
+            resp = requests.post(
+                f"{PAYSTACK_BASE_URL}/transaction/initialize",
+                json=payload,
+                headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"},
+                timeout=15,
+            )
+            body = resp.json()
+        except (requests.RequestException, ValueError):
+            return Response(
+                {"detail": "Unable to reach Paystack for plan upgrade."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if resp.status_code >= 400 or not body.get("status"):
+            return Response(
+                {"detail": body.get("message") or "Paystack rejected plan upgrade."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "mode": "paystack",
+                "authorization_url": body["data"]["authorization_url"],
+                "reference": body["data"]["reference"],
+            }
+        )
+
+
+class BusinessBillingVerifyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, business_id):
+        from apps.payments.providers.paystack import PAYSTACK_BASE_URL, get_paystack_secret_key
+
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response({"detail": "Only business owners can verify billing."}, status=status.HTTP_403_FORBIDDEN)
+
+        reference = (request.data.get("reference") or "").strip()
+        if not reference:
+            return Response({"detail": "Payment reference is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        secret = get_paystack_secret_key()
+        if not secret:
+            return Response({"detail": "Paystack is not configured."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            resp = requests.get(
+                f"{PAYSTACK_BASE_URL}/transaction/verify/{reference}",
+                headers={"Authorization": f"Bearer {secret}"},
+                timeout=15,
+            )
+            body = resp.json()
+        except (requests.RequestException, ValueError):
+            return Response({"detail": "Unable to verify with Paystack."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        data = body.get("data") or {}
+        if not body.get("status") or data.get("status") != "success":
+            return Response({"detail": "Plan payment has not succeeded yet."}, status=status.HTTP_400_BAD_REQUEST)
+
+        meta = data.get("metadata") or {}
+        target_plan = meta.get("target_plan")
+        if str(meta.get("business_id")) != str(business.id) or target_plan not in Business.PLAN_CONFIG:
+            return Response({"detail": "Payment metadata does not match this business."}, status=status.HTTP_400_BAD_REQUEST)
+
+        expected_minor = Business.PLAN_CONFIG[target_plan]["price_ngn"] * 100
+        if int(data.get("amount") or 0) < expected_minor:
+            return Response({"detail": "Paid amount is less than the plan price."}, status=status.HTTP_400_BAD_REQUEST)
+
+        business.plan = target_plan
+        business.plan_expires_at = timezone.now() + timedelta(days=30)
+        business.save(update_fields=["plan", "plan_expires_at", "updated_at"])
+        return Response({"plan": business.plan, "plan_expires_at": business.plan_expires_at})
