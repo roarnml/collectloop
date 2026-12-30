@@ -60,6 +60,25 @@ export function AuthProvider({
   // Any API call that comes back 401 after a refresh attempt ends the session.
   useEffect(() => onSessionEnded(() => router.replace(loginUrl("expired"))), [router]);
 
+  // Financial session hardening: sign out after 15 minutes of inactivity.
+  useEffect(() => {
+    const IDLE_MS = 15 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        api.logout().then(() => router.replace(loginUrl("expired")));
+      }, IDLE_MS);
+    };
+    const events = ["mousedown", "keydown", "scroll", "touchstart"] as const;
+    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
+    reset();
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, reset));
+    };
+  }, [router]);
+
   useEffect(() => {
     if (!getTokens()) {
       router.replace(loginUrl());

@@ -290,7 +290,8 @@ class PaymentAttemptReservationTests(TestCase):
 
     def test_sync_payment_request_endpoint_is_idempotent(self):
         self.business.integration_key = "pt_int_test_key"
-        self.business.save(update_fields=["integration_key"])
+        self.business.plan = Business.Plan.STARTER
+        self.business.save(update_fields=["integration_key", "plan"])
 
         payload = {
             "reference": "INV-2026-0042",
@@ -302,6 +303,18 @@ class PaymentAttemptReservationTests(TestCase):
         }
         unauth = self.client.post("/api/v1/integrations/sync-request/", payload, format="json")
         self.assertEqual(unauth.status_code, 401)
+
+        # Starter plan is strictly gated from API sync.
+        gated = self.client.post(
+            "/api/v1/integrations/sync-request/",
+            payload,
+            format="json",
+            HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
+        )
+        self.assertEqual(gated.status_code, 403)
+
+        self.business.plan = Business.Plan.SCALE
+        self.business.save(update_fields=["plan"])
 
         first = self.client.post(
             "/api/v1/integrations/sync-request/",

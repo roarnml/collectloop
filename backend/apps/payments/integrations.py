@@ -63,6 +63,17 @@ class SyncPaymentRequestView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        if business.plan != Business.Plan.SCALE:
+            return Response(
+                {
+                    "detail": (
+                        "API invoice sync requires the Scale & API plan. "
+                        "Upgrade in Plans & payouts to enable Sync API access."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         serializer = SyncPaymentRequestInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
