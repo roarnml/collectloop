@@ -27,8 +27,9 @@ function BillingContent() {
     () => (business && isOwner ? api.getBusinessBilling(business.id) : Promise.resolve(null)),
     [business?.id, isOwner],
   );
+  const banksQuery = useQuery(() => api.listBanks(), []);
 
-  const [subaccountCode, setSubaccountCode] = useState("");
+  const [bankCode, setBankCode] = useState("");
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
@@ -39,7 +40,6 @@ function BillingContent() {
 
   useEffect(() => {
     if (q.status === "success" && q.data) {
-      setSubaccountCode(q.data.paystack_subaccount_code || "");
       setBankName(q.data.settlement_bank_name || "");
       setAccountNumber(q.data.settlement_account_number || "");
       setAccountName(q.data.settlement_account_name || "");
@@ -64,13 +64,17 @@ function BillingContent() {
     setMessage(null);
     setError(null);
     try {
-      await api.updateBusinessPayout(business.id, {
-        paystack_subaccount_code: subaccountCode.trim(),
+      const updated = await api.updateBusinessPayout(business.id, {
+        settlement_bank_code: bankCode || undefined,
         settlement_bank_name: bankName.trim(),
         settlement_account_number: accountNumber.trim(),
         settlement_account_name: accountName.trim(),
       });
-      setMessage("Payout and Paystack split settings saved.");
+      setMessage(
+        updated.paystack_subaccount_code
+          ? "Bank account saved and connected for automatic payouts."
+          : "Bank account saved.",
+      );
       q.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -194,33 +198,46 @@ function BillingContent() {
           </div>
 
           <Card className="p-5 sm:p-6">
-            <h2 className="font-semibold text-ink">Payout &amp; Paystack Split Settlement</h2>
-            <p className="mt-1 text-xs text-muted">
-              Add your Paystack Subaccount code so customer payments settle directly to your bank account minus the
-              PayTrain platform fee ({(q.data.platform_fee_bps / 100).toFixed(2)}%).
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-ink">Where should your payments be sent?</h2>
+                <p className="mt-1 text-xs text-muted">
+                  Enter your business bank account. When customers pay online, PayTrain sends your money here
+                  automatically minus the {(q.data.platform_fee_bps / 100).toFixed(2)}% service fee.
+                </p>
+              </div>
+              {q.data.paystack_subaccount_code && (
+                <span className="rounded-full bg-ok-soft px-3 py-1 text-xs font-medium text-ok">
+                  Auto-payout active
+                </span>
+              )}
+            </div>
             <form onSubmit={onSavePayout} className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Paystack Subaccount Code" htmlFor="subaccount-code" hint="e.g. ACCT_xxxxxxxxxx">
-                <input
-                  id="subaccount-code"
-                  value={subaccountCode}
-                  onChange={(e) => setSubaccountCode(e.target.value)}
-                  placeholder="ACCT_..."
-                  className={`${inputClass} font-mono text-xs`}
-                />
-              </Field>
-              <Field label="Settlement Bank" htmlFor="bank-name">
-                <input
-                  id="bank-name"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  placeholder="GTBank, Zenith, Access..."
+              <Field label="Bank" htmlFor="bank-select">
+                <select
+                  id="bank-select"
+                  value={bankCode || (banksQuery.data?.find((b) => b.name === bankName)?.code ?? "")}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    const match = banksQuery.data?.find((b) => b.code === code);
+                    setBankCode(code);
+                    setBankName(match?.name ?? "");
+                  }}
                   className={inputClass}
-                />
+                >
+                  <option value="">{bankName || "Select your bank"}</option>
+                  {(banksQuery.data ?? []).map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field label="Account Number" htmlFor="account-number">
                 <input
                   id="account-number"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value)}
                   placeholder="0123456789"
@@ -238,7 +255,7 @@ function BillingContent() {
               </Field>
               <div className="sm:col-span-2 flex justify-end">
                 <Button type="submit" loading={saving}>
-                  Save payout settings
+                  Save bank account
                 </Button>
               </div>
             </form>

@@ -2,6 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    BankListView,
     BusinessBillingUpgradeView,
     BusinessBillingVerifyView,
     BusinessBillingView,
@@ -18,6 +19,11 @@ router = DefaultRouter()
 router.register("", BusinessViewSet, basename="business")
 
 urlpatterns = [
+    path(
+        "banks/",
+        BankListView.as_view(),
+        name="bank-list",
+    ),
     path(
         "platform/",
         PlatformBusinessListView.as_view(),

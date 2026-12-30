@@ -622,6 +622,9 @@ export const liveApi: PayTrainApi = {
   getBusinessBilling: async (businessId) =>
     request<BusinessBilling>(`/businesses/${encodeURIComponent(businessId)}/billing/`),
 
+  listBanks: async () =>
+    request<{ name: string; code: string }[]>("/businesses/banks/"),
+
   updateBusinessPayout: async (businessId, input) =>
     request<BusinessBilling>(`/businesses/${encodeURIComponent(businessId)}/billing/`, {
       method: "PATCH",

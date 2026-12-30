@@ -302,16 +302,47 @@ class BusinessBillingView(APIView):
         return Response(data)
 
     def patch(self, request, business_id):
+        from apps.payments.providers.paystack import create_paystack_subaccount
+
         business = get_object_or_404(Business, id=business_id)
         if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
             return Response(
                 {"detail": "Only business owners can update payout settings."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        prev_account = business.settlement_account_number
+        prev_bank = business.settlement_bank_name
+
         serializer = BusinessBillingSerializer(business, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+
+        bank_code = (request.data.get("settlement_bank_code") or "").strip()
+        account_changed = (
+            business.settlement_account_number != prev_account
+            or business.settlement_bank_name != prev_bank
+        )
+        if bank_code and business.settlement_account_number and (not business.paystack_subaccount_code or account_changed):
+            sub_code = create_paystack_subaccount(
+                business_name=business.name,
+                bank_code=bank_code,
+                account_number=business.settlement_account_number,
+                fee_bps=business.platform_fee_bps,
+            )
+            if sub_code:
+                business.paystack_subaccount_code = sub_code
+                business.save(update_fields=["paystack_subaccount_code", "updated_at"])
+
+        return Response(BusinessBillingSerializer(business).data)
+
+
+class BankListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, _request):
+        from apps.payments.providers.paystack import list_paystack_banks
+
+        return Response(list_paystack_banks())
 
 
 class BusinessBillingUpgradeView(APIView):

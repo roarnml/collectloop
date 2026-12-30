@@ -61,10 +61,11 @@ export interface PayTrainApi {
     target: "all" | "integration_key" | "webhook_secret",
   ): Promise<BusinessIntegrations>;
   getBusinessBilling(businessId: string): Promise<BusinessBilling>;
+  listBanks(): Promise<{ name: string; code: string }[]>;
   updateBusinessPayout(
     businessId: string,
     input: {
-      paystack_subaccount_code?: string;
+      settlement_bank_code?: string;
       settlement_bank_name?: string;
       settlement_account_number?: string;
       settlement_account_name?: string;

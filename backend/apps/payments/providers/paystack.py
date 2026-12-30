@@ -28,6 +28,69 @@ def is_paystack_configured():
     return bool(get_paystack_secret_key())
 
 
+FALLBACK_BANKS = [
+    {"name": "Access Bank", "code": "044"},
+    {"name": "First Bank of Nigeria", "code": "011"},
+    {"name": "Guaranty Trust Bank (GTBank)", "code": "058"},
+    {"name": "United Bank for Africa (UBA)", "code": "033"},
+    {"name": "Zenith Bank", "code": "057"},
+    {"name": "Kuda Bank", "code": "50211"},
+    {"name": "OPay", "code": "999992"},
+    {"name": "PalmPay", "code": "999991"},
+    {"name": "Moniepoint MFB", "code": "50515"},
+]
+
+
+def list_paystack_banks():
+    secret = get_paystack_secret_key()
+    if not secret:
+        return FALLBACK_BANKS
+    try:
+        resp = requests.get(
+            f"{PAYSTACK_BASE_URL}/bank?country=nigeria",
+            headers={"Authorization": f"Bearer {secret}"},
+            timeout=10,
+        )
+        body = resp.json()
+        if resp.ok and body.get("status") and isinstance(body.get("data"), list):
+            return [
+                {"name": b["name"], "code": b["code"]}
+                for b in body["data"]
+                if b.get("name") and b.get("code")
+            ]
+    except (requests.RequestException, ValueError):
+        pass
+    return FALLBACK_BANKS
+
+
+def create_paystack_subaccount(business_name: str, bank_code: str, account_number: str, fee_bps: int):
+    secret = get_paystack_secret_key()
+    if not secret or not bank_code or not account_number:
+        return None
+    percentage_charge = round(fee_bps / 100.0, 2)
+    try:
+        resp = requests.post(
+            f"{PAYSTACK_BASE_URL}/subaccount",
+            json={
+                "business_name": business_name,
+                "settlement_bank": bank_code,
+                "account_number": account_number,
+                "percentage_charge": percentage_charge,
+            },
+            headers={
+                "Authorization": f"Bearer {secret}",
+                "Content-Type": "application/json",
+            },
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        body = resp.json()
+        if resp.ok and body.get("status") and body.get("data", {}).get("subaccount_code"):
+            return body["data"]["subaccount_code"]
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
 def verify_paystack_signature(raw_body: bytes, signature: str) -> bool:
     secret = get_paystack_secret_key()
     if not secret or not signature:
