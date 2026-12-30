@@ -26,8 +26,9 @@ const noopSubscribe = () => () => {};
 
 function StatusView() {
   const params = useSearchParams();
-  const paymentId = params.get("payment");
+  const paymentId = params.get("payment") || params.get("reference")?.replace(/^PT-/, "") || params.get("trxref")?.replace(/^PT-/, "") || null;
   const requestId = params.get("request");
+  const isDemoMode = params.get("mode") === "demo";
   // Browser-only data: null during the server render, read from sessionStorage on the client.
   const handoffRaw = useSyncExternalStore(
     noopSubscribe,
@@ -40,7 +41,7 @@ function StatusView() {
   const [error, setError] = useState<unknown>(null);
   const [checks, setChecks] = useState(0);
   const [checking, setChecking] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
 
   const check = useCallback(async () => {
     if (!paymentId) return;
@@ -56,17 +57,30 @@ function StatusView() {
     }
   }, [paymentId, requestId]);
 
+  const runDemoOutcome = async (outcome: "succeeded" | "failed") => {
+    if (!paymentId || demoSubmitting) return;
+    setDemoSubmitting(true);
+    setError(null);
+    try {
+      setData(await api.completeDemoPayment(paymentId, requestId, outcome));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDemoSubmitting(false);
+    }
+  };
+
   const terminal = !!data && TERMINAL_PAYMENT_STATUSES.includes(data.status);
-  // Before the first answer (or if verification is down), trust the handoff to show the payment link.
+  const demoAwaiting = (isDemoMode || handoff?.provider === "demo") && !terminal && (!data || data.status === "awaiting_authorization");
   const awaitingFunds = data ? data.status === "awaiting_authorization" : !!handoff;
   const plan = awaitingFunds ? AWAITING : PROCESSING;
   const gaveUp = !terminal && checks >= plan.maxChecks;
 
   useEffect(() => {
-    if (!paymentId || terminal || gaveUp) return;
+    if (!paymentId || terminal || gaveUp || demoAwaiting) return;
     const t = setTimeout(check, checks === 0 ? 0 : plan.everyMs);
     return () => clearTimeout(t);
-  }, [paymentId, checks, terminal, gaveUp, check, plan.everyMs]);
+  }, [paymentId, checks, terminal, gaveUp, demoAwaiting, check, plan.everyMs]);
 
   const recheck = () => {
     setChecks(0); // Restart automatic checking too.
@@ -111,8 +125,47 @@ function StatusView() {
     );
   }
 
-  // Customer still needs to send the money from their wallet.
-  if (awaitingFunds && handoff) {
+  // Interactive demo sandbox confirmation.
+  if (demoAwaiting && handoff) {
+    const amount = data?.amount ?? handoff.amount;
+    const business = data?.business_name || handoff.businessName;
+    const reference = data && data.request_reference !== "—" ? data.request_reference : handoff.reference;
+    return (
+      <Card className="flex flex-col gap-4 p-6" aria-live="polite">
+        <div className="rounded-lg bg-brand-soft px-3 py-2 text-xs font-medium text-navy">
+          INTERACTIVE DEMO SANDBOX — No real money is charged
+        </div>
+        <div>
+          <p className="text-sm text-muted">Pay {business || "the business"}</p>
+          <p className="text-3xl font-semibold tracking-tight">
+            <Amount value={amount} />
+          </p>
+          <p className="font-mono text-xs text-muted">Ref {reference}</p>
+        </div>
+        <p className="text-sm text-muted">
+          Simulate how PayTrain verifies a customer payment and reconciles the invoice balance in real time.
+        </p>
+        {!!error && <p className="text-sm text-bad">{errorMessage(error)}</p>}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button onClick={() => runDemoOutcome("succeeded")} loading={demoSubmitting} className="flex-1">
+            Confirm demo payment
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => runDemoOutcome("failed")}
+            disabled={demoSubmitting}
+            className="flex-1"
+          >
+            Simulate declined payment
+          </Button>
+        </div>
+        <div className="text-center">{backLink}</div>
+      </Card>
+    );
+  }
+
+  // Paystack checkout link available if customer hasn't completed checkout yet.
+  if (awaitingFunds && handoff && handoff.url) {
     const amount = data?.amount ?? handoff.amount;
     const business = data?.business_name || handoff.businessName;
     const reference = data && data.request_reference !== "—" ? data.request_reference : handoff.reference;
@@ -125,44 +178,22 @@ function StatusView() {
           </p>
           <p className="font-mono text-xs text-muted">Ref {reference}</p>
         </div>
-        <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-ink">
-          <li>Open your Open Payments wallet (for the hackathon, the Interledger test wallet).</li>
-          <li>Choose to send a payment, and paste this payment link as the recipient.</li>
-          <li>Send exactly the amount above. This page updates once the money arrives.</li>
-        </ol>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="payment-url" className="text-sm font-medium text-ink">
-            Payment link
-          </label>
-          <input
-            id="payment-url"
-            readOnly
-            value={handoff.url}
-            onFocus={(e) => e.currentTarget.select()}
-            className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-xs text-ink"
-          />
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(handoff.url);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              } catch {
-                // Clipboard blocked; the field stays selectable.
-              }
-            }}
-          >
-            {copied ? "Copied" : "Copy payment link"}
-          </Button>
-        </div>
+        <p className="text-sm text-ink">
+          Complete your payment on Paystack checkout. This page verifies and updates automatically once paid.
+        </p>
+        <a
+          href={handoff.url}
+          className="inline-flex w-full items-center justify-center rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-strong"
+        >
+          Open Paystack checkout
+        </a>
         <div className="flex flex-col items-center gap-2 border-t border-line pt-4 text-center">
           <p className="flex items-center gap-2 text-sm text-muted">
             {!gaveUp && <Spinner className="size-4 text-brand" />}
-            {gaveUp ? "We stopped checking automatically." : "Waiting for your payment…"}
+            {gaveUp ? "We stopped checking automatically." : "Waiting for payment confirmation…"}
           </p>
           <Button variant={gaveUp ? "primary" : "ghost"} onClick={recheck} loading={checking && gaveUp}>
-            I&apos;ve sent it — check now
+            I&apos;ve paid — verify now
           </Button>
           {!!error && <p className="text-sm text-bad">{errorMessage(error)}</p>}
           {backLink}

@@ -14,6 +14,11 @@ currency_validator = RegexValidator(
 
 class PaymentTransaction(models.Model):
 
+    class Provider(models.TextChoices):
+        PAYSTACK = "paystack", "Paystack"
+        MANUAL = "manual", "Manual / Bank Transfer"
+        DEMO = "demo", "Demo Sandbox"
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         SUCCEEDED = "succeeded", "Succeeded"
@@ -34,7 +39,8 @@ class PaymentTransaction(models.Model):
 
     provider = models.CharField(
         max_length=80,
-        default="open_payments",
+        choices=Provider.choices,
+        default=Provider.PAYSTACK,
     )
 
     provider_reference = models.CharField(
@@ -44,7 +50,12 @@ class PaymentTransaction(models.Model):
         unique=True,
     )
 
-    # Open Payments resource URLs: internal use only.
+    checkout_url = models.URLField(
+        max_length=1000,
+        blank=True,
+    )
+
+    # Legacy Open Payments resource URLs kept for migration compatibility.
     incoming_payment_url = models.URLField(
         max_length=1000,
         blank=True,

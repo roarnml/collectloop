@@ -7,6 +7,7 @@ import type { Money } from "@/lib/types";
  */
 export interface PaymentHandoff {
   url: string;
+  provider: "paystack" | "demo" | "manual";
   amount: Money;
   reference: string;
   businessName: string;

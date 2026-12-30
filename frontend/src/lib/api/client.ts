@@ -9,6 +9,7 @@ import type {
   PaymentRequest,
   PaymentStatusResponse,
   PublicPaymentRequest,
+  RecordManualPaymentInput,
   RegisterInput,
   StartPaymentInput,
   StartPaymentResponse,
@@ -32,6 +33,7 @@ export interface PayTrainApi {
   listPaymentRequests(): Promise<PaymentRequest[]>;
   getPaymentRequest(id: string): Promise<PaymentRequest>;
   createPaymentRequest(input: CreatePaymentRequestInput): Promise<PaymentRequest>;
+  recordManualPayment(requestId: string, input: RecordManualPaymentInput): Promise<void>;
   listCustomers(): Promise<Customer[]>;
   getCustomer(id: string): Promise<Customer>;
   createCustomer(input: CreateCustomerInput): Promise<Customer>;
@@ -41,6 +43,8 @@ export interface PayTrainApi {
   startPayment(publicUuid: string, input: StartPaymentInput): Promise<StartPaymentResponse>;
   /** Asks the backend to verify the payment with the provider and report its status. */
   getPaymentStatus(paymentId: string, publicUuid: string | null): Promise<PaymentStatusResponse>;
+  /** Completes a sandbox demo payment attempt. */
+  completeDemoPayment(paymentId: string, publicUuid: string | null, outcome: "succeeded" | "failed"): Promise<PaymentStatusResponse>;
 }
 
 /** Display-safe error. `fieldErrors` maps form fields to messages. */

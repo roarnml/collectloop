@@ -54,21 +54,32 @@ function Checkout({ request: r }: { request: PublicPaymentRequest }) {
 
     setSubmitting(true);
     try {
-      const res = await api.startPayment(r.public_uuid, { amount, idempotency_key: idempotencyKey });
-      if (res.next_action_type === "pay_to_url" && res.payment_url) {
-        saveHandoff(res.payment_id, {
-          url: res.payment_url,
-          amount,
-          reference: r.reference,
-          businessName: r.business_name,
-        });
-      }
-      // This page may be restored later (e.g. "Back to payment request"): leave it
-      // ready for a new attempt with a fresh idempotency key.
+      const callbackUrl = `${window.location.origin}/pay/return?request=${encodeURIComponent(r.public_uuid)}`;
+      const res = await api.startPayment(r.public_uuid, {
+        amount,
+        idempotency_key: idempotencyKey,
+        callback_url: callbackUrl,
+      });
+
+      saveHandoff(res.payment_id, {
+        url: res.payment_url ?? "",
+        provider: res.provider,
+        amount,
+        reference: r.reference,
+        businessName: r.business_name,
+      });
+
       setSubmitting(false);
       setIdempotencyKey(crypto.randomUUID());
+
+      if (res.next_action_type === "redirect_to_checkout" && res.payment_url) {
+        window.location.assign(res.payment_url);
+        return;
+      }
+
+      const modeQuery = res.next_action_type === "demo_authorization" ? "&mode=demo" : "";
       router.push(
-        `/pay/return?payment=${encodeURIComponent(res.payment_id)}&request=${encodeURIComponent(r.public_uuid)}`,
+        `/pay/return?payment=${encodeURIComponent(res.payment_id)}&request=${encodeURIComponent(r.public_uuid)}${modeQuery}`,
       );
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors.amount) setAmountError(err.fieldErrors.amount);
@@ -135,8 +146,8 @@ function Checkout({ request: r }: { request: PublicPaymentRequest }) {
             </Field>
 
             <div className="rounded-lg bg-brand-soft p-3 text-sm text-navy">
-              Next, you&apos;ll approve this payment with your Open Payments wallet. It&apos;s only marked as paid once
-              the wallet provider confirms the money has arrived.
+              Next, you&apos;ll complete payment securely via Paystack (card, bank transfer, USSD, or OPay) or the
+              interactive demo sandbox. Balances update only after server-side verification.
             </div>
 
             {error && (
@@ -144,7 +155,7 @@ function Checkout({ request: r }: { request: PublicPaymentRequest }) {
             )}
 
             <Button type="submit" loading={submitting} className="w-full py-3 text-base">
-              {submitting ? "Connecting to your wallet…" : "Continue to payment"}
+              {submitting ? "Preparing checkout…" : "Continue to payment"}
             </Button>
           </form>
         </Card>

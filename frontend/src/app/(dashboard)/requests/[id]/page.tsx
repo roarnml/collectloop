@@ -2,21 +2,26 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import {
   Amount,
   Button,
   Card,
   DetailSkeleton,
   EmptyState,
+  ErrorAlert,
   ErrorState,
+  Field,
   PageHeader,
   PaidProgress,
   RequestStatusBadge,
+  inputClass,
 } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format/date";
+import { parseAmount, toDecimalString, toMinor } from "@/lib/format/money";
 import { useQuery } from "@/lib/hooks/useQuery";
+import type { Money } from "@/lib/types";
 
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -54,6 +59,120 @@ function CopyLink({ url }: { url: string }) {
         </a>
       </div>
     </div>
+  );
+}
+
+function RecordManualPaymentCard({
+  requestId,
+  outstanding,
+  onRecorded,
+}: {
+  requestId: string;
+  outstanding: Money;
+  onRecorded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [amountInput, setAmountInput] = useState(() => toDecimalString(outstanding));
+  const [channel, setChannel] = useState<"bank_transfer" | "cash" | "pos" | "other">("bank_transfer");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    setError(null);
+
+    const minor = parseAmount(amountInput, outstanding.assetScale);
+    if (minor === null || minor <= 0n) {
+      setError("Enter a valid amount greater than zero.");
+      return;
+    }
+    if (minor > toMinor(outstanding)) {
+      setError("Amount exceeds the remaining balance.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.recordManualPayment(requestId, {
+        amount: { ...outstanding, value: minor.toString() },
+        channel,
+        reference: reference.trim() || undefined,
+        notes: notes.trim() || undefined,
+      });
+      setOpen(false);
+      setReference("");
+      setNotes("");
+      onRecorded();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button variant="secondary" onClick={() => setOpen(true)} className="w-full">
+        Record manual / bank transfer
+      </Button>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="mt-2 flex flex-col gap-3 border-t border-line pt-3">
+      <Field label={`Amount (${outstanding.assetCode})`} htmlFor="manual-amount">
+        <input
+          id="manual-amount"
+          inputMode="decimal"
+          value={amountInput}
+          onChange={(e) => setAmountInput(e.target.value)}
+          className={`${inputClass} tabular-nums`}
+        />
+      </Field>
+      <Field label="Channel" htmlFor="manual-channel">
+        <select
+          id="manual-channel"
+          value={channel}
+          onChange={(e) => setChannel(e.target.value as "bank_transfer" | "cash" | "pos" | "other")}
+          className={inputClass}
+        >
+          <option value="bank_transfer">Bank transfer</option>
+          <option value="cash">Cash</option>
+          <option value="pos">POS terminal</option>
+          <option value="other">Other</option>
+        </select>
+      </Field>
+      <Field label="Bank / receipt reference (optional)" htmlFor="manual-ref">
+        <input
+          id="manual-ref"
+          value={reference}
+          onChange={(e) => setReference(e.target.value)}
+          placeholder="e.g. GTB-849201"
+          className={inputClass}
+        />
+      </Field>
+      <Field label="Notes (optional)" htmlFor="manual-notes">
+        <input
+          id="manual-notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Confirmed via bank alert"
+          className={inputClass}
+        />
+      </Field>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      <div className="flex gap-2">
+        <Button type="submit" loading={saving} className="flex-1">
+          Save payment
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -122,6 +241,13 @@ function RequestDetail() {
           <h2 className="font-semibold text-ink">Share with customer</h2>
           <p className="text-sm text-muted">Anyone with this link can view the request and pay. They don&apos;t need an account.</p>
           <CopyLink url={publicUrl} />
+          {toMinor(r.outstanding_amount) > 0n && r.status !== "cancelled" && r.status !== "expired" && (
+            <RecordManualPaymentCard
+              requestId={r.id}
+              outstanding={r.outstanding_amount}
+              onRecorded={req.reload}
+            />
+          )}
         </Card>
       </div>
 

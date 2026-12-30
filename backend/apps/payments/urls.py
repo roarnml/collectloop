@@ -1,10 +1,12 @@
-
 from django.urls import path
 
 from .views import (
-    PaymentVerificationView,
-    PublicPaymentRequestView,
+    DemoPaymentCompletionView,
     PaymentInitiationView,
+    PaymentVerificationView,
+    PaystackWebhookView,
+    PublicPaymentRequestView,
+    RecordManualPaymentView,
 )
 
 urlpatterns = [
@@ -22,5 +24,20 @@ urlpatterns = [
         "public/payment-transactions/<uuid:transaction_key>/verify/",
         PaymentVerificationView.as_view(),
         name="payment-verification",
+    ),
+    path(
+        "public/payment-transactions/<uuid:transaction_key>/demo-complete/",
+        DemoPaymentCompletionView.as_view(),
+        name="demo-payment-completion",
+    ),
+    path(
+        "payment-requests/<int:request_id>/record-payment/",
+        RecordManualPaymentView.as_view(),
+        name="record-manual-payment",
+    ),
+    path(
+        "webhooks/paystack/",
+        PaystackWebhookView.as_view(),
+        name="paystack-webhook",
     ),
 ]

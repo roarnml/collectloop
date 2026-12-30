@@ -13,9 +13,9 @@ from .models import PaymentTransaction
 
 ZERO = Decimal("0.00")
 
-# How long a new attempt may wait for its Open Payments incoming payment to be
-# created. Past this, an attempt with no incoming-payment URL can never be
-# paid, so it stops reserving balance and is marked failed.
+# How long a new attempt may wait for its provider checkout/reference to be
+# provisioned. Past this, an unprovisioned attempt can never be paid, so it
+# stops reserving balance and is marked failed.
 PROVISION_GRACE = timedelta(minutes=2)
 
 PROVISIONING_FAILED_REASON = "Payment setup did not complete. Please start a new payment."
@@ -25,15 +25,20 @@ def _reserving_pending(payment_request, exclude_id=None):
     """
     Pending attempts that still hold part of the outstanding balance.
 
-    An attempt reserves balance while it is pending and either has an
-    incoming-payment resource (the payer can still pay it) or is still within
+    An attempt reserves balance while it is pending and either has a provider
+    checkout URL / reference (the payer can still pay it) or is still within
     PROVISION_GRACE (setup may be in flight or being retried).
     """
     cutoff = timezone.now() - PROVISION_GRACE
     queryset = PaymentTransaction.objects.filter(
         payment_request=payment_request,
         status=PaymentTransaction.Status.PENDING,
-    ).exclude(Q(incoming_payment_url="") & Q(created_at__lt=cutoff))
+    ).exclude(
+        Q(checkout_url="")
+        & Q(incoming_payment_url="")
+        & Q(provider_reference__isnull=True)
+        & Q(created_at__lt=cutoff)
+    )
 
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
@@ -43,7 +48,7 @@ def _reserving_pending(payment_request, exclude_id=None):
 
 def release_stale_attempts(payment_request):
     """
-    Fail pending attempts whose incoming payment was never created.
+    Fail pending attempts whose provider checkout was never provisioned.
 
     Call while holding the payment request lock. Returns the number released.
     """
@@ -51,7 +56,9 @@ def release_stale_attempts(payment_request):
     return PaymentTransaction.objects.filter(
         payment_request=payment_request,
         status=PaymentTransaction.Status.PENDING,
+        checkout_url="",
         incoming_payment_url="",
+        provider_reference__isnull=True,
         created_at__lt=cutoff,
     ).update(
         status=PaymentTransaction.Status.FAILED,
@@ -316,4 +323,81 @@ def mark_transaction_failed(
         "failure_reason",
     ])
 
+    return payment
+
+
+@transaction.atomic
+def record_manual_payment(
+    payment_request_id,
+    owner_user,
+    amount,
+    channel="bank_transfer",
+    reference="",
+    notes="",
+):
+    """
+    Record an offline payment (bank transfer, cash, POS) verified by the
+    business owner.
+    """
+    import uuid
+
+    amount = _normalise_amount(amount)
+
+    payment_request = (
+        PaymentRequest.objects
+        .select_for_update()
+        .select_related("business")
+        .filter(id=payment_request_id, business__owner=owner_user)
+        .first()
+    )
+
+    if payment_request is None:
+        raise ValidationError("Payment request not found.")
+
+    if payment_request.status in [
+        PaymentRequest.Status.CANCELLED,
+        PaymentRequest.Status.EXPIRED,
+        PaymentRequest.Status.PAID,
+    ]:
+        raise ValidationError(
+            "This payment request can no longer accept payments."
+        )
+
+    release_stale_attempts(payment_request)
+
+    outstanding = payment_request.outstanding_amount
+    pending_total = (
+        _reserving_pending(payment_request)
+        .aggregate(total=Sum("amount"))["total"]
+        or ZERO
+    )
+    available_balance = outstanding - pending_total
+
+    if amount > available_balance:
+        raise ValidationError(
+            f"Amount exceeds the available payment balance of {available_balance}."
+        )
+
+    idempotency_key = uuid.uuid4()
+    provider_ref = (reference or "").strip() or f"MAN-{idempotency_key.hex[:12].upper()}"
+
+    payment = PaymentTransaction.objects.create(
+        payment_request=payment_request,
+        idempotency_key=idempotency_key,
+        provider=PaymentTransaction.Provider.MANUAL,
+        provider_reference=provider_ref,
+        amount=amount,
+        currency=payment_request.currency,
+        status=PaymentTransaction.Status.SUCCEEDED,
+        provider_status=f"manual_{channel}",
+        verified_at=timezone.now(),
+        raw_payload={
+            "channel": channel,
+            "reference": provider_ref,
+            "notes": (notes or "").strip(),
+            "recorded_by": owner_user.email,
+        },
+    )
+
+    payment_request.refresh_status()
     return payment

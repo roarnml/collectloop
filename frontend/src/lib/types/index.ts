@@ -140,18 +140,26 @@ export interface StartPaymentInput {
   amount?: Money;
   /** Generated once per checkout attempt so double clicks do not create two payments. */
   idempotency_key: string;
+  /** URL Paystack redirects back to after checkout. */
+  callback_url?: string;
+  /** Optional explicit provider override (e.g. "demo" for sandbox). */
+  provider?: "paystack" | "demo";
 }
 
 export interface StartPaymentResponse {
   payment_id: string;
+  provider: "paystack" | "demo" | "manual";
   status: PaymentStatus;
-  /**
-   * pay_to_url: the customer pays `payment_url` (an Open Payments
-   *   incoming-payment URL) from their own wallet, then PayTrain verifies it.
-   */
-  next_action_type: "pay_to_url" | "none";
+  next_action_type: "redirect_to_checkout" | "demo_authorization" | "none";
   payment_url: string | null;
   expires_at: string | null;
+}
+
+export interface RecordManualPaymentInput {
+  amount: Money;
+  channel: "bank_transfer" | "cash" | "pos" | "other";
+  reference?: string;
+  notes?: string;
 }
 
 /** Backend-verified status. The frontend never decides success on its own. */

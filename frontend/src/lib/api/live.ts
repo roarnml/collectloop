@@ -12,6 +12,7 @@ import type {
   PaymentStatus,
   PaymentStatusResponse,
   PublicPaymentRequest,
+  RecordManualPaymentInput,
   StartPaymentInput,
   StartPaymentResponse,
   User,
@@ -103,16 +104,22 @@ interface ApiPublicPaymentRequest {
 
 interface ApiPaymentAttempt {
   idempotency_key: string;
+  provider?: "paystack" | "demo" | "manual";
+  provider_reference?: string | null;
+  checkout_url?: string;
   amount: Decimal;
   currency: string;
   status: ApiTxnStatus;
+  provider_status?: string;
   created_at: string;
+  verified_at?: string | null;
 }
 
 interface ApiAttemptResponse {
   message: string;
   payment: ApiPaymentAttempt;
-  incoming_payment_url?: string;
+  checkout_url?: string;
+  provider_reference?: string;
   next_step: string;
 }
 
@@ -497,17 +504,45 @@ export const liveApi: PayTrainApi = {
           method: "POST",
           auth: false,
           idempotencyKey: input.idempotency_key,
-          body: JSON.stringify({ amount: toApiDecimal(amount) }),
+          body: JSON.stringify({
+            amount: toApiDecimal(amount),
+            ...(input.callback_url ? { callback_url: input.callback_url } : {}),
+            ...(input.provider ? { provider: input.provider } : {}),
+          }),
         },
       );
-      const paymentUrl = res.incoming_payment_url ?? null;
+      const paymentUrl = res.checkout_url || res.payment.checkout_url || null;
+      const provider = res.payment.provider ?? "paystack";
+      const nextAction =
+        res.next_step === "demo_authorization"
+          ? "demo_authorization"
+          : paymentUrl
+            ? "redirect_to_checkout"
+            : "none";
       return {
         payment_id: res.payment.idempotency_key,
+        provider,
         status: txnStatus(res.payment.status),
-        next_action_type: paymentUrl ? "pay_to_url" : "none",
+        next_action_type: nextAction,
         payment_url: paymentUrl,
         expires_at: null,
       };
+    } catch (err) {
+      renameFields(err, {});
+    }
+  },
+
+  async recordManualPayment(requestId, input: RecordManualPaymentInput): Promise<void> {
+    try {
+      await request(`/payment-requests/${encodeURIComponent(requestId)}/record-payment/`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount: toApiDecimal(input.amount),
+          channel: input.channel,
+          reference: input.reference ?? "",
+          notes: input.notes ?? "",
+        }),
+      });
     } catch (err) {
       renameFields(err, {});
     }
@@ -538,9 +573,35 @@ export const liveApi: PayTrainApi = {
       business_name: req?.business_name ?? "",
       status,
       amount: toMoney(t.amount, t.currency),
-      verified_at: null, // Not returned by the verify endpoint.
+      verified_at: t.verified_at ?? null,
       failure_message: status === "failed" || status === "cancelled" ? res.message : null,
       status_message: statusMessage,
+    };
+  },
+
+  async completeDemoPayment(paymentId, publicUuid, outcome): Promise<PaymentStatusResponse> {
+    const [res, req] = await Promise.all([
+      request<ApiVerifyResponse>(`/public/payment-transactions/${encodeURIComponent(paymentId)}/demo-complete/`, {
+        method: "POST",
+        auth: false,
+        body: JSON.stringify({ outcome }),
+      }),
+      publicUuid ? liveApi.getPublicPaymentRequest(publicUuid).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    const t = res.transaction;
+    const status = txnStatus(t.status);
+
+    return {
+      payment_id: t.idempotency_key,
+      request_public_uuid: req?.public_uuid ?? publicUuid ?? "",
+      request_reference: req?.reference ?? "—",
+      business_name: req?.business_name ?? "",
+      status,
+      amount: toMoney(t.amount, t.currency),
+      verified_at: t.verified_at ?? null,
+      failure_message: status === "failed" || status === "cancelled" ? res.message : null,
+      status_message: null,
     };
   },
 };

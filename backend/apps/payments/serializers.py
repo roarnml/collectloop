@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 from rest_framework import serializers
@@ -47,10 +46,15 @@ class PaymentAttemptSerializer(serializers.ModelSerializer):
         model = PaymentTransaction
         fields = [
             "idempotency_key",
+            "provider",
+            "provider_reference",
+            "checkout_url",
             "amount",
             "currency",
             "status",
+            "provider_status",
             "created_at",
+            "verified_at",
         ]
         read_only_fields = fields
 
@@ -61,3 +65,29 @@ class CreatePaymentAttemptSerializer(serializers.Serializer):
         decimal_places=2,
         min_value=Decimal("0.01"),
     )
+    callback_url = serializers.URLField(required=False, allow_blank=True)
+    provider = serializers.ChoiceField(
+        choices=["paystack", "demo"],
+        required=False,
+    )
+
+
+class DemoCompleteSerializer(serializers.Serializer):
+    outcome = serializers.ChoiceField(
+        choices=["succeeded", "failed"],
+        default="succeeded",
+    )
+
+
+class RecordManualPaymentSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+    )
+    channel = serializers.ChoiceField(
+        choices=["bank_transfer", "cash", "pos", "other"],
+        default="bank_transfer",
+    )
+    reference = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True)
