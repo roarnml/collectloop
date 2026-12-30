@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.payment_requests.models import PaymentRequest
 from .models import PaymentTransaction
+from .webhooks import emit_payment_succeeded_webhook
 
 
 ZERO = Decimal("0.00")
@@ -293,6 +294,7 @@ def mark_transaction_succeeded(
     ])
 
     request.refresh_status()
+    transaction.on_commit(lambda: emit_payment_succeeded_webhook(payment))
 
     return payment
 
@@ -400,4 +402,5 @@ def record_manual_payment(
     )
 
     payment_request.refresh_status()
+    transaction.on_commit(lambda: emit_payment_succeeded_webhook(payment))
     return payment

@@ -287,3 +287,40 @@ class PaymentAttemptReservationTests(TestCase):
         self.assertEqual(detail.data["suggested_installment_amount"], "300.00")
         self.assertEqual(len(detail.data["transactions"]), 1)
         self.assertEqual(detail.data["transactions"][0]["provider_reference"], "INST-1")
+
+    def test_sync_payment_request_endpoint_is_idempotent(self):
+        payload = {
+            "reference": "INV-2026-0042",
+            "description": "RoarInsight Custom Platform",
+            "total_amount": "150000.00",
+            "currency": "NGN",
+            "installment_plan": "3_months",
+            "customer": {"name": "Acme Ltd", "email": "billing@acme.test"},
+        }
+        with patch.dict(
+            os.environ,
+            {
+                "PAYTRAIN_INTEGRATION_KEY": "pt_int_test_key",
+                "PAYTRAIN_INTEGRATION_BUSINESS_EMAIL": self.owner.email,
+            },
+        ):
+            unauth = self.client.post("/api/v1/integrations/sync-request/", payload, format="json")
+            self.assertEqual(unauth.status_code, 401)
+
+            first = self.client.post(
+                "/api/v1/integrations/sync-request/",
+                payload,
+                format="json",
+                HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
+            )
+            self.assertEqual(first.status_code, 201)
+            self.assertEqual(first.data["reference"], "INV-2026-0042")
+
+            second = self.client.post(
+                "/api/v1/integrations/sync-request/",
+                payload,
+                format="json",
+                HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
+            )
+            self.assertEqual(second.status_code, 200)
+            self.assertEqual(second.data["public_id"], first.data["public_id"])

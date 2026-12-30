@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .integrations import SyncPaymentRequestView
 from .views import (
     DemoPaymentCompletionView,
     PaymentInitiationView,
@@ -39,5 +40,10 @@ urlpatterns = [
         "webhooks/paystack/",
         PaystackWebhookView.as_view(),
         name="paystack-webhook",
+    ),
+    path(
+        "integrations/sync-request/",
+        SyncPaymentRequestView.as_view(),
+        name="sync-payment-request",
     ),
 ]
