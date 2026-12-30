@@ -81,8 +81,9 @@ class HasBusinessRole(BasePermission):
 
         # Object-level check enforces the specific business; for list/create we
         # verify the user belongs to at least one business with an allowed role
-        # (unless creating a brand-new business).
-        if getattr(view, "allow_create_without_membership", False) and getattr(view, "action", None) == "create":
+        # (unless the view explicitly allows users with no business yet, e.g. BusinessViewSet).
+        action = getattr(view, "action", None)
+        if getattr(view, "allow_create_without_membership", False) and action in ("list", "create"):
             return True
 
         has_owner = Business.objects.filter(owner=request.user).exists()

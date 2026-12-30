@@ -195,3 +195,14 @@ class BusinessRoleManagementTests(TestCase):
         self.assertEqual(payout.status_code, 200)
         self.assertEqual(payout.data["paystack_subaccount_code"], "ACCT_test123")
         self.assertEqual(payout.data["platform_fee_bps"], 50)
+
+    def test_new_user_without_business_can_list_businesses_empty(self):
+        new_user = User.objects.create_user(
+            email="fresh@studio.test",
+            password="password123",
+            full_name="Fresh User",
+        )
+        self.client.force_authenticate(user=new_user)
+        res = self.client.get("/api/v1/businesses/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data, [])
