@@ -15,6 +15,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -27,6 +28,7 @@ export default function RegisterPage() {
     if (!fullName.trim()) v.full_name = "Enter your name.";
     if (password.length < MIN_PASSWORD) v.password = TOO_SHORT;
     if (confirm !== password) v.confirm = "Passwords don't match.";
+    if (!acceptedTerms) v.terms = "You must agree to the Terms & Conditions to create an account.";
     setErrors(v);
     setFormError(null);
     if (Object.keys(v).length) return;
@@ -100,6 +102,24 @@ export default function RegisterPage() {
             className={inputClass}
           />
         </Field>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2.5 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              className="mt-1 size-4 rounded border-line text-brand"
+            />
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-medium text-brand underline">
+                PayTrain Terms &amp; Conditions
+              </Link>
+              .
+            </span>
+          </label>
+          {errors.terms && <p className="text-xs text-bad">{errors.terms}</p>}
+        </div>
         <Button type="submit" loading={submitting} className="mt-2 w-full">
           Create account
         </Button>

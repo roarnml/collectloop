@@ -10,7 +10,7 @@ import { cx } from "@/lib/cx";
 export { Logo };
 
 const NAV: { href: string; label: string; soon?: boolean; platformOnly?: boolean }[] = [
-  { href: "/", label: "Dashboard" },
+  { href: "/dashboard", label: "Dashboard" },
   { href: "/requests", label: "Payment requests" },
   { href: "/customers", label: "Customers" },
   { href: "/reconciliation", label: "Reconciliation" },
@@ -38,7 +38,7 @@ function NavItems({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {visibleNav.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active = item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href);
         if (item.soon) {
           return (
             <span

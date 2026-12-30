@@ -53,7 +53,7 @@ function SetupForm() {
       setPhone("");
       setDescription("");
       setSubmitting(false);
-      router.replace("/");
+      router.replace("/dashboard");
     } catch (err) {
       if (err instanceof ApiError) setErrors(err.fieldErrors);
       setFormError(errorMessage(err));
