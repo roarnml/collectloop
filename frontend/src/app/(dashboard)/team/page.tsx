@@ -24,8 +24,27 @@ const ROLE_DESCRIPTIONS: Record<BusinessRole, string> = {
 };
 
 export default function TeamPage() {
-  const { business } = useAuth();
+  const { user, business } = useAuth();
   const isOwner = business?.my_role === "owner";
+
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
+  const [toggling2fa, setToggling2fa] = useState(false);
+
+  const effective2fa = twoFactorEnabled ?? Boolean(user?.two_factor_enabled);
+
+  async function onToggle2fa() {
+    if (toggling2fa) return;
+    setToggling2fa(true);
+    setActionError(null);
+    try {
+      const res = await api.toggle2FA(!effective2fa);
+      setTwoFactorEnabled(res.two_factor_enabled);
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setToggling2fa(false);
+    }
+  }
 
   const membersQuery = useQuery(
     () => (business ? api.listBusinessMembers(business.id) : Promise.resolve([])),
@@ -161,6 +180,20 @@ export default function TeamPage() {
                 ))}
               </div>
             )}
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">Account Two-Factor Authentication (2FA)</h3>
+                <p className="mt-1 text-xs text-muted">
+                  Require a 6-digit email verification code whenever you sign in to PayTrain.
+                </p>
+              </div>
+              <Button variant={effective2fa ? "secondary" : "primary"} loading={toggling2fa} onClick={onToggle2fa}>
+                {effective2fa ? "Disable 2FA" : "Enable Email 2FA"}
+              </Button>
+            </div>
           </Card>
 
           <Card className="p-5">

@@ -59,6 +59,8 @@ interface ApiUser {
   email: string;
   full_name: string;
   is_platform_admin?: boolean;
+  email_verified?: boolean;
+  two_factor_enabled?: boolean;
 }
 
 interface ApiBusiness {
@@ -213,6 +215,8 @@ function mapUser(u: ApiUser): User {
     email: u.email,
     full_name: u.full_name,
     is_platform_admin: Boolean(u.is_platform_admin),
+    email_verified: u.email_verified,
+    two_factor_enabled: Boolean(u.two_factor_enabled),
   };
 }
 
@@ -361,7 +365,19 @@ async function readBody(res: Response): Promise<unknown> {
 }
 
 async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
-  let res = await send(path, init);
+  const method = (init.method ?? "GET").toUpperCase();
+  let res: Response;
+  try {
+    res = await send(path, init);
+  } catch (err) {
+    // Render free-tier instances can take a few seconds to wake up; retry idempotent GET once.
+    if (err instanceof TypeError && method === "GET") {
+      await new Promise((r) => setTimeout(r, 1500));
+      res = await send(path, init);
+    } else {
+      throw err;
+    }
+  }
 
   if (res.status === 401 && init.auth !== false) {
     if (await refreshAccessToken()) res = await send(path, init);
@@ -387,12 +403,15 @@ function toApiError(status: number, body: unknown): ApiError {
   const fieldErrors: Record<string, string> = {};
   let message: string | null = firstText(body);
 
+  let code: string | undefined;
   if (body && typeof body === "object" && !Array.isArray(body)) {
-    for (const [key, val] of Object.entries(body as Record<string, unknown>)) {
+    const obj = body as Record<string, unknown>;
+    if (typeof obj.code === "string") code = obj.code;
+    for (const [key, val] of Object.entries(obj)) {
       const text = firstText(val);
       if (!text) continue;
       if (key === "detail" || key === "non_field_errors" || key === "message") message = text;
-      else if (key !== "next_step" && key !== "payment") fieldErrors[key] = text;
+      else if (key !== "next_step" && key !== "payment" && key !== "code") fieldErrors[key] = text;
     }
   }
 
@@ -404,7 +423,7 @@ function toApiError(status: number, body: unknown): ApiError {
     else if (status >= 500) message = "PayTrain had a problem. Please try again.";
     else message = "Request failed.";
   }
-  return new ApiError(message, status, fieldErrors);
+  return new ApiError(message, status, fieldErrors, code);
 }
 
 /** Rename backend field names in validation errors to the form's field names. */
@@ -443,7 +462,7 @@ async function listRequests(): Promise<PaymentRequest[]> {
 export const liveApi: PayTrainApi = {
   async register(input) {
     try {
-      await request("/auth/register/", {
+      return await request<{ requires_verification: boolean; email: string; message: string }>("/auth/register/", {
         method: "POST",
         auth: false,
         body: JSON.stringify({ email: input.email, full_name: input.full_name, password: input.password }),
@@ -451,23 +470,84 @@ export const liveApi: PayTrainApi = {
     } catch (err) {
       renameFields(err, {});
     }
-    await liveApi.login(input);
+  },
+
+  async verifyEmail(input) {
+    const tokens = await request<AuthTokens & { message: string }>("/auth/verify-email/", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify(input),
+    });
+    setTokens({ access: tokens.access, refresh: tokens.refresh });
+  },
+
+  async resendVerification(email) {
+    await request("/auth/resend-verification/", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email }),
+    });
   },
 
   async login(input) {
     try {
-      const tokens = await request<AuthTokens>("/auth/login/", {
+      const res = await request<
+        Partial<AuthTokens> & { requires_2fa?: boolean; challenge_token?: string; email?: string; message?: string }
+      >("/auth/login/", {
         method: "POST",
         auth: false,
         body: JSON.stringify({ email: input.email, password: input.password }),
       });
-      setTokens({ access: tokens.access, refresh: tokens.refresh });
+      if (res.requires_2fa) {
+        return {
+          requires_2fa: true,
+          challenge_token: res.challenge_token,
+          email: res.email,
+          message: res.message,
+        };
+      }
+      if (res.access && res.refresh) {
+        setTokens({ access: res.access, refresh: res.refresh });
+      }
+      return { requires_2fa: false };
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 400) && !Object.keys(err.fieldErrors).length) {
         throw new ApiError("Email or password is incorrect.", err.status);
       }
       throw err;
     }
+  },
+
+  async verify2FALogin(input) {
+    const tokens = await request<AuthTokens>("/auth/login/verify-2fa/", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify(input),
+    });
+    setTokens(tokens);
+  },
+
+  async forgotPassword(email) {
+    await request("/auth/forgot-password/", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async resetPassword(input) {
+    await request("/auth/reset-password/", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify(input),
+    });
+  },
+
+  async toggle2FA(enabled) {
+    return request<{ two_factor_enabled: boolean }>("/auth/2fa/toggle/", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
   },
 
   async logout() {

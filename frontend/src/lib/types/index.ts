@@ -45,6 +45,21 @@ export interface User {
   email: string;
   full_name: string;
   is_platform_admin?: boolean;
+  email_verified?: boolean;
+  two_factor_enabled?: boolean;
+}
+
+export interface RegisterResult {
+  requires_verification: boolean;
+  email: string;
+  message: string;
+}
+
+export interface LoginResult {
+  requires_2fa: boolean;
+  challenge_token?: string;
+  email?: string;
+  message?: string;
 }
 
 /** Simple JWT pair. PROVISIONAL: confirm field names with the backend. */

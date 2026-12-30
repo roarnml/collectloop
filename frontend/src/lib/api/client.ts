@@ -10,12 +10,14 @@ import type {
   Customer,
   DashboardSummary,
   LoginInput,
+  LoginResult,
   PaymentRequest,
   PaymentStatusResponse,
   PlatformBusinessSummary,
   PublicPaymentRequest,
   RecordManualPaymentInput,
   RegisterInput,
+  RegisterResult,
   StartPaymentInput,
   StartPaymentResponse,
   User,
@@ -23,9 +25,15 @@ import type {
 
 /** Everything the UI needs from the backend. Pages only talk to this interface. */
 export interface PayTrainApi {
-  // Auth. login/register store the session tokens; logout clears them.
-  register(input: RegisterInput): Promise<void>;
-  login(input: LoginInput): Promise<void>;
+  // Auth. login/verify store the session tokens; logout clears them.
+  register(input: RegisterInput): Promise<RegisterResult>;
+  verifyEmail(input: { email?: string; code?: string; token?: string }): Promise<void>;
+  resendVerification(email: string): Promise<void>;
+  login(input: LoginInput): Promise<LoginResult>;
+  verify2FALogin(input: { challenge_token: string; code: string }): Promise<void>;
+  forgotPassword(email: string): Promise<void>;
+  resetPassword(input: { email?: string; code?: string; token?: string; new_password: string }): Promise<void>;
+  toggle2FA(enabled: boolean): Promise<{ two_factor_enabled: boolean }>;
   logout(): Promise<void>;
   getCurrentUser(): Promise<User>;
 
@@ -98,6 +106,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly fieldErrors: Record<string, string> = {},
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";

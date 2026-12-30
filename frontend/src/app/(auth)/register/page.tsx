@@ -35,13 +35,11 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await api.register({ full_name: fullName.trim(), email: email.trim(), password });
-      // Next.js keeps this page alive in the background and restores its state
-      // on a later visit, so reset it instead of leaving it mid-submit.
+      const res = await api.register({ full_name: fullName.trim(), email: email.trim(), password });
       setPassword("");
       setConfirm("");
       setSubmitting(false);
-      router.replace("/setup");
+      router.replace(`/verify-email?email=${encodeURIComponent(res.email || email.trim())}`);
     } catch (err) {
       if (err instanceof ApiError) setErrors(err.fieldErrors);
       setFormError(errorMessage(err));
