@@ -9,12 +9,13 @@ import { cx } from "@/lib/cx";
 
 export { Logo };
 
-const NAV: { href: string; label: string; soon?: boolean }[] = [
+const NAV: { href: string; label: string; soon?: boolean; platformOnly?: boolean }[] = [
   { href: "/", label: "Dashboard" },
   { href: "/requests", label: "Payment requests" },
   { href: "/customers", label: "Customers" },
-  { href: "/transactions", label: "Transactions", soon: true },
   { href: "/reconciliation", label: "Reconciliation" },
+  { href: "/team", label: "Team & roles" },
+  { href: "/platform", label: "Platform admin", platformOnly: true },
 ];
 
 function ActiveNavLinks({ onNavigate }: { onNavigate?: () => void }) {
@@ -31,9 +32,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function NavItems({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const { user } = useAuth();
+  const visibleNav = NAV.filter((item) => !item.platformOnly || user?.is_platform_admin);
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV.map((item) => {
+      {visibleNav.map((item) => {
         const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         if (item.soon) {
           return (

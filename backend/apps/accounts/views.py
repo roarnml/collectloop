@@ -18,5 +18,6 @@ class CurrentUserView(APIView):
             "id": request.user.id,
             "email": request.user.email,
             "full_name": request.user.full_name,
+            "is_platform_admin": bool(request.user.is_staff or request.user.is_superuser),
             "date_joined": request.user.date_joined,
         })

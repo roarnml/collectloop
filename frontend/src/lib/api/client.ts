@@ -1,5 +1,7 @@
 import type {
   Business,
+  BusinessMember,
+  BusinessRole,
   CreateBusinessInput,
   CreateCustomerInput,
   CreatePaymentRequestInput,
@@ -8,6 +10,7 @@ import type {
   LoginInput,
   PaymentRequest,
   PaymentStatusResponse,
+  PlatformBusinessSummary,
   PublicPaymentRequest,
   RecordManualPaymentInput,
   RegisterInput,
@@ -24,9 +27,24 @@ export interface PayTrainApi {
   logout(): Promise<void>;
   getCurrentUser(): Promise<User>;
 
-  // Businesses owned by the signed-in user
+  // Businesses owned by or shared with the signed-in user
   listBusinesses(): Promise<Business[]>;
   createBusiness(input: CreateBusinessInput): Promise<Business>;
+  listBusinessMembers(businessId: string): Promise<BusinessMember[]>;
+  addBusinessMember(
+    businessId: string,
+    input: { email: string; full_name?: string; role: BusinessRole },
+  ): Promise<BusinessMember>;
+  updateBusinessMember(
+    businessId: string,
+    memberId: string,
+    input: { role?: BusinessRole; is_active?: boolean },
+  ): Promise<BusinessMember>;
+  removeBusinessMember(businessId: string, memberId: string): Promise<void>;
+
+  // Platform admin (PayTrain owners)
+  listPlatformBusinesses(): Promise<PlatformBusinessSummary[]>;
+  togglePlatformBusiness(businessId: string, isActive: boolean): Promise<{ id: string; is_active: boolean }>;
 
   // Business owner (authenticated, scoped to the active business)
   getDashboardSummary(): Promise<DashboardSummary>;

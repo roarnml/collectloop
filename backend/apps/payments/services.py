@@ -7,6 +7,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.businesses.permissions import ROLE_COLLECT_MANUAL, user_has_role
 from apps.payment_requests.models import PaymentRequest
 from .models import PaymentTransaction
 from .webhooks import emit_payment_succeeded_webhook
@@ -349,12 +350,12 @@ def record_manual_payment(
         PaymentRequest.objects
         .select_for_update()
         .select_related("business")
-        .filter(id=payment_request_id, business__owner=owner_user)
+        .filter(id=payment_request_id)
         .first()
     )
 
-    if payment_request is None:
-        raise ValidationError("Payment request not found.")
+    if payment_request is None or not user_has_role(owner_user, payment_request.business, ROLE_COLLECT_MANUAL):
+        raise ValidationError("Payment request not found or you lack collection permission.")
 
     if payment_request.status in [
         PaymentRequest.Status.CANCELLED,

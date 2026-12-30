@@ -1,6 +1,8 @@
 import type {
   AuthTokens,
   Business,
+  BusinessMember,
+  BusinessRole,
   CreateBusinessInput,
   CreateCustomerInput,
   CreatePaymentRequestInput,
@@ -13,6 +15,7 @@ import type {
   PaymentStatus,
   PaymentStatusResponse,
   PaymentTransactionSummary,
+  PlatformBusinessSummary,
   PublicPaymentRequest,
   RecordManualPaymentInput,
   StartPaymentInput,
@@ -53,6 +56,7 @@ interface ApiUser {
   id: number;
   email: string;
   full_name: string;
+  is_platform_admin?: boolean;
 }
 
 interface ApiBusiness {
@@ -62,6 +66,28 @@ interface ApiBusiness {
   email: string;
   phone: string;
   address: string;
+  is_active?: boolean;
+  my_role?: BusinessRole | null;
+}
+
+interface ApiBusinessMember {
+  id: number;
+  user: number;
+  email: string;
+  full_name: string;
+  role: BusinessRole;
+  is_active: boolean;
+  created_at: string;
+}
+
+interface ApiPlatformBusiness {
+  id: number;
+  name: string;
+  owner_email: string;
+  is_active: boolean;
+  request_count: number;
+  collected_total: string;
+  created_at: string;
 }
 
 interface ApiCustomer {
@@ -180,7 +206,12 @@ function txnStatus(status: ApiTxnStatus): PaymentStatus {
 }
 
 function mapUser(u: ApiUser): User {
-  return { id: String(u.id), email: u.email, full_name: u.full_name };
+  return {
+    id: String(u.id),
+    email: u.email,
+    full_name: u.full_name,
+    is_platform_admin: Boolean(u.is_platform_admin),
+  };
 }
 
 function mapBusiness(b: ApiBusiness): Business {
@@ -191,6 +222,20 @@ function mapBusiness(b: ApiBusiness): Business {
     email: b.email || null,
     phone: b.phone || null,
     address: b.address || null,
+    is_active: b.is_active ?? true,
+    my_role: b.my_role ?? null,
+  };
+}
+
+function mapMember(m: ApiBusinessMember): BusinessMember {
+  return {
+    id: String(m.id),
+    user: String(m.user),
+    email: m.email,
+    full_name: m.full_name,
+    role: m.role,
+    is_active: m.is_active,
+    created_at: m.created_at,
   };
 }
 
@@ -444,6 +489,59 @@ export const liveApi: PayTrainApi = {
     } catch (err) {
       renameFields(err, {});
     }
+  },
+
+  listBusinessMembers: async (businessId) =>
+    (await request<ApiBusinessMember[]>(`/businesses/${encodeURIComponent(businessId)}/members/`)).map(mapMember),
+
+  async addBusinessMember(businessId, input) {
+    return mapMember(
+      await request<ApiBusinessMember>(`/businesses/${encodeURIComponent(businessId)}/members/`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    );
+  },
+
+  async updateBusinessMember(businessId, memberId, input) {
+    return mapMember(
+      await request<ApiBusinessMember>(
+        `/businesses/${encodeURIComponent(businessId)}/members/${encodeURIComponent(memberId)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        },
+      ),
+    );
+  },
+
+  async removeBusinessMember(businessId, memberId) {
+    await request<void>(
+      `/businesses/${encodeURIComponent(businessId)}/members/${encodeURIComponent(memberId)}/`,
+      { method: "DELETE" },
+    );
+  },
+
+  listPlatformBusinesses: async () =>
+    (await request<ApiPlatformBusiness[]>("/businesses/platform/")).map((b) => ({
+      id: String(b.id),
+      name: b.name,
+      owner_email: b.owner_email,
+      is_active: b.is_active,
+      request_count: b.request_count,
+      collected_total: b.collected_total,
+      created_at: b.created_at,
+    })),
+
+  async togglePlatformBusiness(businessId, isActive) {
+    const res = await request<{ id: number; is_active: boolean }>(
+      `/businesses/platform/${encodeURIComponent(businessId)}/`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: isActive }),
+      },
+    );
+    return { id: String(res.id), is_active: res.is_active };
   },
 
   async getDashboardSummary(): Promise<DashboardSummary> {

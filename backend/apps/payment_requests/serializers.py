@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.businesses.permissions import ROLE_WRITE_REQUESTS, user_has_role
 from apps.payments.models import PaymentTransaction
 from .models import PaymentRequest
 
@@ -144,9 +145,9 @@ class PaymentRequestSerializer(serializers.ModelSerializer):
                 "business": "A business is required."
             })
 
-        if business.owner_id != request.user.id:
+        if not user_has_role(request.user, business, ROLE_WRITE_REQUESTS):
             raise serializers.ValidationError({
-                "business": "You do not own this business."
+                "business": "You do not have permission to manage payment requests for this business."
             })
 
         if customer is None:

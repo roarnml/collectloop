@@ -38,10 +38,13 @@ export const TERMINAL_PAYMENT_STATUSES: readonly PaymentStatus[] = ["succeeded",
 
 // ---------- auth & business ----------
 
+export type BusinessRole = "owner" | "manager" | "accountant" | "collector";
+
 export interface User {
   id: string;
   email: string;
   full_name: string;
+  is_platform_admin?: boolean;
 }
 
 /** Simple JWT pair. PROVISIONAL: confirm field names with the backend. */
@@ -66,6 +69,28 @@ export interface Business {
   email: string | null;
   phone: string | null;
   address: string | null;
+  is_active?: boolean;
+  my_role?: BusinessRole | null;
+}
+
+export interface BusinessMember {
+  id: string;
+  user: string;
+  email: string;
+  full_name: string;
+  role: BusinessRole;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface PlatformBusinessSummary {
+  id: string;
+  name: string;
+  owner_email: string;
+  is_active: boolean;
+  request_count: number;
+  collected_total: string;
+  created_at: string;
 }
 
 export interface CreateBusinessInput {

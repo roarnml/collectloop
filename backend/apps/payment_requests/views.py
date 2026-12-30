@@ -1,20 +1,32 @@
-
 from django.db import transaction
 
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
 
+from apps.businesses.permissions import (
+    ROLE_READ,
+    ROLE_WRITE_REQUESTS,
+    HasBusinessRole,
+    get_user_businesses,
+)
 from .models import PaymentRequest
 from .serializers import PaymentRequestSerializer
 
 
 class PaymentRequestViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentRequestSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasBusinessRole]
+    role_map = {
+        "list": ROLE_READ,
+        "retrieve": ROLE_READ,
+        "create": ROLE_WRITE_REQUESTS,
+        "update": ROLE_WRITE_REQUESTS,
+        "partial_update": ROLE_WRITE_REQUESTS,
+        "destroy": ROLE_WRITE_REQUESTS,
+    }
 
     def get_queryset(self):
         queryset = PaymentRequest.objects.filter(
-            business__owner=self.request.user
+            business__in=get_user_businesses(self.request.user)
         )
 
         # Lock the payment request during modifications.
