@@ -43,16 +43,17 @@ class SyncPaymentRequestView(APIView):
         if request.user and request.user.is_authenticated:
             return Business.objects.filter(owner=request.user).first()
 
-        configured_key = os.getenv("PAYTRAIN_INTEGRATION_KEY", "").strip()
         provided_key = request.headers.get("X-PayTrain-Integration-Key", "").strip()
-        if not configured_key or not provided_key or not hmac.compare_digest(configured_key, provided_key):
+        if not provided_key:
             return None
 
-        owner_email = os.getenv("PAYTRAIN_INTEGRATION_BUSINESS_EMAIL", "admin@roarinsightcorp.com").strip()
-        business = Business.objects.filter(owner__email=owner_email).first()
-        if business is None:
-            business = Business.objects.order_by("id").first()
-        return business
+        candidate = Business.objects.filter(
+            integration_key=provided_key,
+            is_active=True,
+        ).first()
+        if candidate and hmac.compare_digest(candidate.integration_key, provided_key):
+            return candidate
+        return None
 
     def post(self, request):
         business = self._resolve_business(request)

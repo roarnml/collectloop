@@ -1,5 +1,6 @@
 import type {
   Business,
+  BusinessIntegrations,
   BusinessMember,
   BusinessRole,
   CreateBusinessInput,
@@ -41,6 +42,15 @@ export interface PayTrainApi {
     input: { role?: BusinessRole; is_active?: boolean },
   ): Promise<BusinessMember>;
   removeBusinessMember(businessId: string, memberId: string): Promise<void>;
+  getBusinessIntegrations(businessId: string): Promise<BusinessIntegrations>;
+  updateBusinessIntegrations(
+    businessId: string,
+    input: { webhook_url?: string; callback_url?: string },
+  ): Promise<BusinessIntegrations>;
+  rotateBusinessIntegrationKeys(
+    businessId: string,
+    target: "all" | "integration_key" | "webhook_secret",
+  ): Promise<BusinessIntegrations>;
 
   // Platform admin (PayTrain owners)
   listPlatformBusinesses(): Promise<PlatformBusinessSummary[]>;

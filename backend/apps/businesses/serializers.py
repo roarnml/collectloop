@@ -98,3 +98,15 @@ class PlatformBusinessSerializer(serializers.ModelSerializer):
     def get_collected_total(self, obj):
         total = getattr(obj, "collected_total_annotated", None)
         return str((total or Decimal("0.00")).quantize(Decimal("0.01")))
+
+
+class BusinessIntegrationsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Business
+        fields = [
+            "integration_key",
+            "webhook_secret",
+            "webhook_url",
+            "callback_url",
+        ]
+        read_only_fields = ["integration_key", "webhook_secret"]

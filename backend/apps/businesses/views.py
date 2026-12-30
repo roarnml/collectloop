@@ -21,6 +21,7 @@ from .permissions import (
 )
 from .serializers import (
     AddBusinessMemberSerializer,
+    BusinessIntegrationsSerializer,
     BusinessMemberSerializer,
     BusinessSerializer,
     PlatformBusinessSerializer,
@@ -180,3 +181,59 @@ class PlatformBusinessToggleView(APIView):
         business.is_active = is_active
         business.save(update_fields=["is_active", "updated_at"])
         return Response({"id": business.id, "is_active": business.is_active})
+
+
+def _ensure_integration_keys(business, force_rotate=None):
+    changed = False
+    if not business.integration_key or force_rotate in ("all", "integration_key"):
+        business.integration_key = f"pt_int_{secrets.token_hex(20)}"
+        changed = True
+    if not business.webhook_secret or force_rotate in ("all", "webhook_secret"):
+        business.webhook_secret = f"pt_whsec_{secrets.token_hex(20)}"
+        changed = True
+    if changed:
+        business.save(update_fields=["integration_key", "webhook_secret", "updated_at"])
+
+
+class BusinessIntegrationsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, business_id):
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can view integration keys."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        _ensure_integration_keys(business)
+        return Response(BusinessIntegrationsSerializer(business).data)
+
+    def patch(self, request, business_id):
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can update integration settings."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        _ensure_integration_keys(business)
+        serializer = BusinessIntegrationsSerializer(business, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class BusinessIntegrationsRotateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, business_id):
+        business = get_object_or_404(Business, id=business_id)
+        if not user_has_role(request.user, business, ROLE_ADMIN_WORKSPACE):
+            return Response(
+                {"detail": "Only business owners can rotate integration keys."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        target = request.data.get("target", "all")
+        if target not in ("all", "integration_key", "webhook_secret"):
+            return Response({"detail": "Invalid rotation target."}, status=status.HTTP_400_BAD_REQUEST)
+        _ensure_integration_keys(business, force_rotate=target)
+        return Response(BusinessIntegrationsSerializer(business).data)

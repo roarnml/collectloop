@@ -76,7 +76,11 @@ class PaystackProvider(BasePaymentProvider):
             },
         }
 
-        effective_callback = callback_url or os.getenv("PAYSTACK_CALLBACK_URL", "").strip()
+        effective_callback = (
+            callback_url
+            or (payment_request.business.callback_url or "").strip()
+            or os.getenv("PAYSTACK_CALLBACK_URL", "").strip()
+        )
         if effective_callback:
             payload["callback_url"] = effective_callback
 

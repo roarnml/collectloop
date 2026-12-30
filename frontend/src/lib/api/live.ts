@@ -1,6 +1,7 @@
 import type {
   AuthTokens,
   Business,
+  BusinessIntegrations,
   BusinessMember,
   BusinessRole,
   CreateBusinessInput,
@@ -521,6 +522,21 @@ export const liveApi: PayTrainApi = {
       { method: "DELETE" },
     );
   },
+
+  getBusinessIntegrations: async (businessId) =>
+    request<BusinessIntegrations>(`/businesses/${encodeURIComponent(businessId)}/integrations/`),
+
+  updateBusinessIntegrations: async (businessId, input) =>
+    request<BusinessIntegrations>(`/businesses/${encodeURIComponent(businessId)}/integrations/`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+
+  rotateBusinessIntegrationKeys: async (businessId, target) =>
+    request<BusinessIntegrations>(`/businesses/${encodeURIComponent(businessId)}/integrations/rotate/`, {
+      method: "POST",
+      body: JSON.stringify({ target }),
+    }),
 
   listPlatformBusinesses: async () =>
     (await request<ApiPlatformBusiness[]>("/businesses/platform/")).map((b) => ({

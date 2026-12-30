@@ -289,6 +289,9 @@ class PaymentAttemptReservationTests(TestCase):
         self.assertEqual(detail.data["transactions"][0]["provider_reference"], "INST-1")
 
     def test_sync_payment_request_endpoint_is_idempotent(self):
+        self.business.integration_key = "pt_int_test_key"
+        self.business.save(update_fields=["integration_key"])
+
         payload = {
             "reference": "INV-2026-0042",
             "description": "RoarInsight Custom Platform",
@@ -297,30 +300,23 @@ class PaymentAttemptReservationTests(TestCase):
             "installment_plan": "3_months",
             "customer": {"name": "Acme Ltd", "email": "billing@acme.test"},
         }
-        with patch.dict(
-            os.environ,
-            {
-                "PAYTRAIN_INTEGRATION_KEY": "pt_int_test_key",
-                "PAYTRAIN_INTEGRATION_BUSINESS_EMAIL": self.owner.email,
-            },
-        ):
-            unauth = self.client.post("/api/v1/integrations/sync-request/", payload, format="json")
-            self.assertEqual(unauth.status_code, 401)
+        unauth = self.client.post("/api/v1/integrations/sync-request/", payload, format="json")
+        self.assertEqual(unauth.status_code, 401)
 
-            first = self.client.post(
-                "/api/v1/integrations/sync-request/",
-                payload,
-                format="json",
-                HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
-            )
-            self.assertEqual(first.status_code, 201)
-            self.assertEqual(first.data["reference"], "INV-2026-0042")
+        first = self.client.post(
+            "/api/v1/integrations/sync-request/",
+            payload,
+            format="json",
+            HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.data["reference"], "INV-2026-0042")
 
-            second = self.client.post(
-                "/api/v1/integrations/sync-request/",
-                payload,
-                format="json",
-                HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
-            )
-            self.assertEqual(second.status_code, 200)
-            self.assertEqual(second.data["public_id"], first.data["public_id"])
+        second = self.client.post(
+            "/api/v1/integrations/sync-request/",
+            payload,
+            format="json",
+            HTTP_X_PAYTRAIN_INTEGRATION_KEY="pt_int_test_key",
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.data["public_id"], first.data["public_id"])

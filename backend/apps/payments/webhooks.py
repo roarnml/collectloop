@@ -1,23 +1,23 @@
 import hashlib
 import hmac
 import json
-import os
-import urllib.request
 import urllib.error
+import urllib.request
 
 
 def emit_payment_succeeded_webhook(payment):
     """
-    Notify an external system (e.g. roarinsight-backend) when a payment
-    is verified. Best-effort: failures are swallowed so local reconciliation
-    is never rolled back.
+    Notify the business's configured webhook URL when a payment is verified.
+    Best-effort: failures are swallowed so local reconciliation is never
+    rolled back.
     """
-    target_url = os.getenv("PAYTRAIN_WEBHOOK_TARGET_URL", "").strip()
+    payment_request = payment.payment_request
+    business = payment_request.business
+    target_url = (business.webhook_url or "").strip()
     if not target_url:
         return False
 
-    secret = os.getenv("PAYTRAIN_WEBHOOK_SECRET", "").strip()
-    payment_request = payment.payment_request
+    secret = (business.webhook_secret or "").strip()
 
     payload = {
         "event": "payment.succeeded",

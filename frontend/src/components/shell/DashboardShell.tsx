@@ -15,6 +15,7 @@ const NAV: { href: string; label: string; soon?: boolean; platformOnly?: boolean
   { href: "/customers", label: "Customers" },
   { href: "/reconciliation", label: "Reconciliation" },
   { href: "/team", label: "Team & roles" },
+  { href: "/integrations", label: "Integrations & API" },
   { href: "/platform", label: "Platform admin", platformOnly: true },
 ];
 

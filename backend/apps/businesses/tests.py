@@ -124,3 +124,30 @@ class BusinessRoleManagementTests(TestCase):
         self.assertEqual(toggle.status_code, 200)
         self.business.refresh_from_db()
         self.assertFalse(self.business.is_active)
+
+    def test_owner_can_manage_and_rotate_business_integrations(self):
+        self.client.force_authenticate(user=self.owner)
+        res = self.client.get(f"/api/v1/businesses/{self.business.id}/integrations/")
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data["integration_key"].startswith("pt_int_"))
+        self.assertTrue(res.data["webhook_secret"].startswith("pt_whsec_"))
+
+        patch_res = self.client.patch(
+            f"/api/v1/businesses/{self.business.id}/integrations/",
+            {
+                "webhook_url": "https://example.com/webhooks/paytrain",
+                "callback_url": "https://example.com/checkout/return",
+            },
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["webhook_url"], "https://example.com/webhooks/paytrain")
+
+        old_key = res.data["integration_key"]
+        rot = self.client.post(
+            f"/api/v1/businesses/{self.business.id}/integrations/rotate/",
+            {"target": "integration_key"},
+            format="json",
+        )
+        self.assertEqual(rot.status_code, 200)
+        self.assertNotEqual(rot.data["integration_key"], old_key)

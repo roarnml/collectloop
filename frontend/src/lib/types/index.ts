@@ -83,6 +83,13 @@ export interface BusinessMember {
   created_at: string;
 }
 
+export interface BusinessIntegrations {
+  integration_key: string;
+  webhook_secret: string;
+  webhook_url: string;
+  callback_url: string;
+}
+
 export interface PlatformBusinessSummary {
   id: string;
   name: string;

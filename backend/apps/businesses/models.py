@@ -16,6 +16,12 @@ class Business(models.Model):
     address = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
+    # Per-business API & webhook integration settings
+    integration_key = models.CharField(max_length=80, blank=True, db_index=True)
+    webhook_secret = models.CharField(max_length=80, blank=True)
+    webhook_url = models.URLField(max_length=500, blank=True)
+    callback_url = models.URLField(max_length=500, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
